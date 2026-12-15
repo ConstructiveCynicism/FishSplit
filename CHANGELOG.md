@@ -5,6 +5,9 @@
 - groups are the game's 76 pool groups, as datamined by the HKSR community
 - cell size, cells per row, gap and every colour (cells, window background, counter and heading text) are settings
 - the tally's text can use any font installed on your system, with its own sizes for fish names, counter and headings
+- the window sizes itself to the cells: no empty space beside or below the grid, and dragging it wider or narrower snaps to a whole number of cells
+- fish names are all drawn at one size, centred, and never broken inside a word
+- Settings opens in its own window
 - a dot in the top left: green when the game is connected, red when it is not; the room name beside it is optional and there is no other status text
 - what the tool is doing is written to a log file beside the settings (the previous run's is kept as `.old.log`)
 - fish pictures are built in as they are added, and any can be replaced from an `icons` folder; a fish without one shows its name

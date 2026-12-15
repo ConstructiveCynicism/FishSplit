@@ -27,22 +27,28 @@ use crate::{
     view::{Action, Mode},
 };
 
+/// Space kept clear between a fish's name and the edge of its cell.
+const NAME_MARGIN: f32 = 3.0;
+/// Below this a name is unreadable whatever is done; small cells are for pictures.
+const MIN_NAME_SIZE: f32 = 4.0;
 const CONNECTED: Color32 = Color32::from_rgb(60, 200, 100);
 const DISCONNECTED: Color32 = Color32::from_rgb(225, 60, 60);
 
-pub fn run(source: Source) -> Result<(), String> {
+pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
     let (config, warning) = config::load();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Silksong Fish Tally")
             .with_inner_size([780.0, 600.0])
-            .with_min_inner_size([220.0, 120.0]),
+            .with_min_inner_size([16.0, 16.0]),
         ..Default::default()
     };
     eframe::run_native(
         "Silksong Fish Tally",
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, config, warning, source)))),
+        Box::new(move |cc| {
+            Ok(Box::new(App::new(&cc.egui_ctx, config, warning, source, settings_open)))
+        }),
     )
     .map_err(|e| format!("opening the window: {e}"))
 }
@@ -69,6 +75,10 @@ struct App {
     font_filter: String,
     /// Why the chosen font is not in use, if it is not.
     font_problem: Option<String>,
+    /// The size fish names are drawn at, and the settings it was worked out for.
+    name_fit: Option<((f32, f32, String), f32)>,
+    /// Keeps the window the size of its contents.
+    fit: WindowFit,
     /// Fish marked by clicking. Only used while the reader has no catches to report.
     marks: [bool; FISH_COUNT],
     settings_open: bool,
@@ -77,7 +87,13 @@ struct App {
 }
 
 impl App {
-    fn new(ctx: &egui::Context, config: Config, warning: Option<String>, source: Source) -> Self {
+    fn new(
+        ctx: &egui::Context,
+        config: Config,
+        warning: Option<String>,
+        source: Source,
+        settings_open: bool,
+    ) -> Self {
         let shared = Tracker::shared();
         if let Some(warning) = warning {
             shared.lock().unwrap().log(warning);
@@ -113,8 +129,10 @@ impl App {
             system_fonts,
             font_filter: String::new(),
             font_problem,
+            name_fit: None,
+            fit: WindowFit::default(),
             marks: [false; FISH_COUNT],
-            settings_open: false,
+            settings_open,
             hotkey_text: BTreeMap::new(),
         }
     }
@@ -199,52 +217,89 @@ impl App {
         });
     }
 
-    /// The visible fish: one unbroken grid, or a headed grid per group.
-    fn fish_grid(&mut self, ui: &mut Ui, snap: &Snapshot) {
+    /// The visible fish: one unbroken grid, or a headed grid per group. Returns the width of
+    /// the widest grid drawn (0 when there was nothing to draw).
+    fn fish_grid(&mut self, ui: &mut Ui, snap: &Snapshot) -> f32 {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
         let hide_caught = self.config.view.hide_caught;
-        let shown = |app: &Self, group: usize| -> Vec<usize> {
-            fish_in_group(group)
-                .map(|(i, _)| i)
-                .filter(|&i| !(hide_caught && app.count(snap, i) > 0))
-                .collect()
-        };
         if !self.config.view.show_headers {
             // A fish is in several groups; in one grid it appears once.
             let mut fish = self.config.view.visible_fish(&snap.scene);
             fish.retain(|&i| !(hide_caught && self.count(snap, i) > 0));
-            self.cells(ui, snap, &fish);
-            return;
+            return self.cells(ui, snap, &fish);
         }
-        let groups = self.config.view.visible_groups(&snap.scene);
-        for group in groups {
-            let fish = shown(self, group);
+        let mut width: f32 = 0.0;
+        for group in self.config.view.visible_groups(&snap.scene) {
+            let fish: Vec<usize> = fish_in_group(group)
+                .map(|(i, _)| i)
+                .filter(|&i| !(hide_caught && self.count(snap, i) > 0))
+                .collect();
             if fish.is_empty() {
                 continue;
             }
             let total = fish_in_group(group).count();
             let caught = fish_in_group(group).filter(|&(i, _)| self.count(snap, i) > 0).count();
-            ui.add_space(4.0);
             ui.label(
                 RichText::new(format!("{}  {caught}/{total}", GROUPS[group].name))
                     .font(FontId::new(self.config.view.text.heading_size, fonts::family()))
                     .color(self.config.view.colors.heading_text.color()),
             )
             .on_hover_text(GROUPS[group].scenes.join(", "));
-            self.cells(ui, snap, &fish);
+            width = width.max(self.cells(ui, snap, &fish));
         }
+        width
+    }
+
+    /// The one size every fish name is drawn at: the configured size, brought down until the
+    /// longest word of the longest name fits a cell's width and every name fits its height.
+    /// One size for all keeps the grid even, and no name is ever broken inside a word.
+    fn name_size(&mut self, ui: &Ui) -> f32 {
+        let (view, text) = (&self.config.view, &self.config.view.text);
+        let key = (view.cell_size, text.name_size, text.font.clone());
+        if let Some((cached, size)) = &self.name_fit
+            && *cached == key
+        {
+            return *size;
+        }
+        let room = view.cell_size - 2.0 * NAME_MARGIN;
+        let start = if text.name_size > 0.0 { text.name_size } else { view.cell_size / 5.0 }
+            .clamp(MIN_NAME_SIZE, 40.0);
+        let painter = ui.painter();
+        let font = |size: f32| FontId::new(size, fonts::family());
+        let widest = FISH
+            .iter()
+            .flat_map(|f| f.name.split_whitespace())
+            .map(|w| painter.layout_no_wrap(w.to_owned(), font(start), Color32::WHITE).size().x)
+            .fold(0.0, f32::max);
+        // Down to a half point, so the fit has a little slack.
+        let mut size = (start * (room / widest).min(1.0) * 2.0).floor() / 2.0;
+        let too_tall = |size: f32| {
+            FISH.iter().any(|f| {
+                let name = f.name.to_owned();
+                painter.layout(name, font(size), Color32::WHITE, room + 0.5).size().y > room
+            })
+        };
+        while size > MIN_NAME_SIZE && too_tall(size) {
+            size -= 0.5;
+        }
+        let size = size.max(MIN_NAME_SIZE);
+        self.name_fit = Some((key, size));
+        size
     }
 
     /// Square cells, left to right and wrapping, for the fish at these table indices.
-    fn cells(&mut self, ui: &mut Ui, snap: &Snapshot, fish: &[usize]) {
+    /// Returns the grid's width.
+    fn cells(&mut self, ui: &mut Ui, snap: &Snapshot, fish: &[usize]) -> f32 {
         if fish.is_empty() {
-            return;
+            return 0.0;
         }
+        let name_size = self.name_size(ui);
         let view = &self.config.view;
         let (cell, gap, colors) = (view.cell_size, view.gap, view.colors.clone());
-        let name_size = view.text.name_size;
         let pitch = cell + gap;
         let columns = match view.columns {
-            0 => (((ui.available_width() + gap) / pitch).floor() as usize).max(1),
+            // The hair's breadth is for a window already fitted to a whole number of cells.
+            0 => (((ui.available_width() + gap + 0.01) / pitch).floor() as usize).max(1),
             n => n,
         };
         let rows = fish.len().div_ceil(columns);
@@ -271,6 +326,7 @@ impl App {
                 self.marks[i] = !self.marks[i];
             }
         }
+        size.x
     }
 
     fn settings(&mut self, ui: &mut Ui) {
@@ -346,7 +402,7 @@ impl App {
         }
         ui.add(
             egui::Slider::new(&mut text.name_size, 0.0..=40.0)
-                .text("Fish name size (0 = fit cell)"),
+                .text("Largest fish name size (0 = auto)"),
         );
         ui.add(egui::Slider::new(&mut text.counter_size, 8.0..=48.0).text("Counter size"));
         ui.add(egui::Slider::new(&mut text.heading_size, 8.0..=48.0).text("Heading size"));
@@ -435,18 +491,19 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
 
         let fill = self.config.view.colors.background.color();
+        let mut strip_height = 0.0;
         if self.config.view.show_status {
             let strip = egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(4, 2));
-            egui::Panel::top("status")
+            let panel = egui::Panel::top("status")
                 .frame(strip)
+                .resizable(false)
                 .show_separator_line(false)
                 .show(ui, |ui| self.status_bar(ui, &snap));
+            strip_height = panel.response.rect.height();
         }
         let background = egui::Frame::central_panel(ui.style()).fill(fill).inner_margin(0.0);
         let central = egui::CentralPanel::default().frame(background).show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .auto_shrink(false)
-                .show(ui, |ui| self.fish_grid(ui, &snap));
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.fish_grid(ui, &snap))
         });
         central.response.context_menu(|ui| {
             if ui.button("Settings").clicked() {
@@ -454,16 +511,72 @@ impl eframe::App for App {
                 ui.close();
             }
         });
+        let grid = central.inner;
+        self.fit.update(&ctx, Vec2::new(grid.inner, strip_height + grid.content_size.y));
 
-        let mut open = self.settings_open;
-        egui::Window::new("Settings")
-            .open(&mut open)
-            .vscroll(true)
-            .default_width(380.0)
-            .show(&ctx, |ui| self.settings(ui));
-        self.settings_open = open;
+        // Its own window: the tally's is only as big as its cells.
+        if self.settings_open {
+            let window = egui::ViewportBuilder::default()
+                .with_title("Silksong Fish Tally - Settings")
+                .with_inner_size([440.0, 680.0]);
+            ctx.show_viewport_immediate(
+                egui::ViewportId::from_hash_of("settings"),
+                window,
+                |ui, _| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        egui::ScrollArea::vertical().show(ui, |ui| self.settings(ui));
+                    });
+                    if ui.ctx().input(|i| i.viewport().close_requested()) {
+                        self.settings_open = false;
+                    }
+                },
+            );
+        }
 
         self.commit(&ctx);
+    }
+}
+
+/// Sizes the window to its contents: exactly the grid's width and the strip plus the rows'
+/// height, so no background shows beside or below the cells.
+///
+/// With "cells per row" on fit-to-window the grid follows the window's width, so this snaps
+/// the window to a whole number of cells once a resize has come to rest - never during one,
+/// which would fight the drag. A size is asked for once: a window manager that refuses it
+/// (a tiling one) is not asked again until something changes.
+#[derive(Default)]
+struct WindowFit {
+    seen: Vec2,
+    seen_at: f64,
+    asked: Option<Vec2>,
+}
+
+impl WindowFit {
+    /// How long the window must hold a size before it is adjusted.
+    const REST: f64 = 0.2;
+
+    fn update(&mut self, ctx: &egui::Context, content: Vec2) {
+        let (now, current, monitor) =
+            ctx.input(|i| (i.time, i.content_rect().size(), i.viewport().monitor_size));
+        if current != self.seen {
+            (self.seen, self.seen_at) = (current, now);
+            self.asked = None;
+        }
+        // Nothing to show (no fish in this view) keeps the width it had.
+        let mut wanted = Vec2::new(if content.x > 0.0 { content.x } else { current.x }, content.y);
+        if let Some(monitor) = monitor {
+            wanted = wanted.min(monitor * 0.9);
+        }
+        wanted = wanted.max(Vec2::splat(16.0));
+        if (wanted - current).abs().max_elem() < 0.5 || self.asked == Some(wanted) {
+            return;
+        }
+        if now - self.seen_at < Self::REST {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(Self::REST));
+            return;
+        }
+        self.asked = Some(wanted);
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
     }
 }
 
@@ -493,13 +606,11 @@ fn paint_cell(
             painter.image(icon.id(), fitted, uv, Color32::WHITE);
         }
         None => {
-            let auto = (rect.width() / 5.0).clamp(8.0, 14.0);
-            let font = FontId::new(if name_size > 0.0 { name_size } else { auto }, fonts::family());
             let mut job = egui::text::LayoutJob::simple(
                 fish.name.to_owned(),
-                font,
+                FontId::new(name_size, fonts::family()),
                 fill.text(),
-                rect.width() - 4.0,
+                rect.width() - 2.0 * NAME_MARGIN + 0.5,
             );
             job.halign = Align::Center;
             let galley = painter.layout_job(job);

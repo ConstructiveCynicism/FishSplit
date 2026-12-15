@@ -30,6 +30,7 @@ Usage: SilksongFishTally [OPTIONS]
 
   --demo            Made-up catches instead of reading the game (for working on the window)
   --reader <FILE>   Run this reader .wasm instead of the built-in one
+  --settings        Start with the Settings window open
   --version         Print the version
   --help            Print this";
 
@@ -40,10 +41,12 @@ pub enum Source {
 
 fn main() -> ExitCode {
     let mut source = Source::Game(READER_WASM.to_vec());
+    let mut settings_open = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--demo" => source = Source::Demo,
+            "--settings" => settings_open = true,
             "--reader" => {
                 let Some(path) = args.next().map(PathBuf::from) else {
                     eprintln!("--reader needs a file\n\n{USAGE}");
@@ -74,7 +77,7 @@ fn main() -> ExitCode {
 
     logfile::init();
     logfile::write(&format!("Silksong Fish Tally {VERSION}"));
-    match ui::run(source) {
+    match ui::run(source, settings_open) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             logfile::write(&e);

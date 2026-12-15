@@ -11,7 +11,9 @@ A stream-friendly window of the 60 fish in Hollow Knight: Silksong's journal, fo
 - Hover a fish for its code name, hint, best pool, chance per cast and rooms.
 
 ## Customising
-Right-click the window for `Settings`. It has cell size, cells per row, gap, every colour (cells, counter text, headings, and the window background - pick a flat colour to key out in OBS), the font (any font installed on your system) and text sizes, group headings, hide-once-caught, and always-on-top. Everything is saved to `config.toml`.
+The window is always exactly the size of its cells: set cells per row for a fixed shape, or leave it on fit-to-window and drag the window to the width you want - it snaps to a whole number of cells.
+
+Right-click the window for `Settings` (its own window). It has cell size, cells per row, gap, every colour (cells, counter text, headings, and the window background - pick a flat colour to key out in OBS), the font (any font installed on your system) and text sizes, group headings, hide-once-caught, and always-on-top. Everything is saved to `config.toml`.
 
 The dot in the top left is green while the game is connected and red while it is not. The room name beside it and the counts can each be turned off; there is no other status text. What the tool is doing goes to `SilksongFishTally.log` beside the settings file (paths are under `About` in Settings) - send that file when reporting a problem.
 

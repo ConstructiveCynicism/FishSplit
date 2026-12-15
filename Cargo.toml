@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["crates/fish-data", "crates/reader", "crates/app"]
+# The reader only builds for wasm32-unknown-unknown; the app's build script builds it. A plain
+# `cargo build` / `cargo test` at the root therefore leaves it out.
+default-members = ["crates/fish-data", "crates/app"]
+
+[workspace.package]
+# The one version: the tag (v<version>), the About box and the release all read it from here.
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+authors = ["ConstructiveCynicism"]
+repository = "https://github.com/ConstructiveCynicism/Silksong-FishTally"
+
+[workspace.dependencies]
+fish-data = { path = "crates/fish-data" }
+
+# Small, and the reader is a wasm module that is embedded in the exe.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.release.package.fishtally-reader]
+opt-level = "s"

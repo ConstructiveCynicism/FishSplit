@@ -1,0 +1,144 @@
+# A tag v<version> builds the release: lint and tests, the executable for Windows, Linux and
+# macOS, a SHA-256 beside each, a build-provenance attestation for each, and a GitHub release
+# with the CHANGELOG section for that version as its notes. The tag has to match the version in
+# Cargo.toml, so a release can never carry a version other than the one the tool reports.
+#
+# The release is created as a draft, filled by the three build jobs, and published only once
+# all three have uploaded - nobody can download a release that is missing a platform.
+#
+# Verifying a download (see SECURITY.md):
+#   gh attestation verify SilksongFishTally-windows-x64.exe --repo ConstructiveCynicism/Silksong-FishTally
+#   sha256sum -c SilksongFishTally-linux-x64.tar.gz.sha256
+#
+# workflow_dispatch runs the same builds and uploads the artifacts without publishing a release.
+
+name: Release
+
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  prepare:
+    name: Check, test and draft the release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Check the tag matches the version
+      run: |
+        version=$(scripts/version.sh)
+        if [ "$IS_TAG" = true ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+          exit 1
+        fi
+        echo "Releasing $version+${GITHUB_SHA::7}"
+
+    - name: Install the pinned Rust toolchain
+      run: rustup toolchain install
+
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Lint
+      run: |
+        cargo fmt --all -- --check
+        cargo clippy --locked --all-targets -- -D warnings
+        cargo clippy --locked -p fishtally-reader --target wasm32-unknown-unknown -- -D warnings
+
+    - name: Test
+      run: |
+        cargo test --locked
+        scripts/test-release-notes.sh
+
+    # The CHANGELOG's section for this release; only when the file has no section at all does
+    # the release get GitHub's generated notes instead. A tag with a "-" (v0.2.0-rc.1) is a
+    # prerelease.
+    - name: Draft the release with notes from the changelog
+      if: env.IS_TAG == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        args=(--draft --verify-tag --title "$GITHUB_REF_NAME")
+        if scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md; then
+          echo "Notes from CHANGELOG.md:"; cat notes.md
+          args+=(--notes-file notes.md)
+        else
+          echo "No CHANGELOG.md section; using generated notes"
+          args+=(--generate-notes)
+        fi
+        case "$GITHUB_REF_NAME" in *-*) args+=(--prerelease) ;; esac
+        gh release create "$GITHUB_REF_NAME" "${args[@]}"
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, platform: windows-x64 }
+          - { os: ubuntu-latest, platform: linux-x64 }
+          - { os: macos-latest, platform: macos-universal }
+
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Install the pinned Rust toolchain
+      run: rustup toolchain install
+
+    - name: Build and package
+      shell: bash
+      run: scripts/package.sh ${{ matrix.platform }}
+
+    # Attestations need a public repository (or a paid plan); skipped while this one is private.
+    - name: Attest
+      if: ${{ !github.event.repository.private }}
+      uses: actions/attest-build-provenance@v4
+      with:
+        subject-path: |
+          dist/*.exe
+          dist/*.tar.gz
+
+    - name: Upload build artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: SilksongFishTally-${{ github.ref_name }}-${{ matrix.platform }}
+        path: dist/
+        if-no-files-found: error
+
+    - name: Attach to the draft release
+      if: env.IS_TAG == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  publish:
+    name: Publish the release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Publish
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: gh release edit "$GITHUB_REF_NAME" --draft=false

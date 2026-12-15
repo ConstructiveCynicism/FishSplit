@@ -1,0 +1,6 @@
+# Pinned so a build is the same on every machine and in CI. livesplit-auto-splitting sets the
+# floor (its rust-version); bump both together.
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

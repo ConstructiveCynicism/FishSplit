@@ -1,0 +1,23 @@
+[package]
+name = "fishtally-reader"
+description = "Reads Silksong's memory for the fish tracker. A LiveSplit Auto Splitting Runtime (ASR) wasm module."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+fish-data.workspace = true
+# Pinned: asr has no releases, and its Unity offsets are what make one reader work on Windows,
+# Linux and macOS. Bump the rev deliberately and re-test attach on each platform.
+asr = { git = "https://github.com/LiveSplit/asr", rev = "06f244ead9d700618b5bd22b0ddb334c0c791b57", features = [
+    "alloc",
+    "unity",
+] }
+dlmalloc = { version = "0.2.4", features = ["global"] }

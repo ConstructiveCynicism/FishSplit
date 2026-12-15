@@ -1,0 +1,9 @@
+# Keeps the workflows' actions current. Cargo is left out on purpose: asr and livesplit-core are
+# pinned to commits whose attach and memory reading were tested against the game, and egui's API
+# moves between releases. A bump there is a change to read and test, not to merge on a schedule.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

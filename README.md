@@ -1,0 +1,45 @@
+# Silksong Fish Tally
+
+A stream-friendly window of the 60 fish in Hollow Knight: Silksong's journal, for speedruns that catch them all. It reads the running game, so the grid fills in by itself as fish are caught.
+
+> **Status: framework.** The window, hotkeys, settings, room tracking and release pipeline work. Reading *catches* from the game's memory is the next step and is not in yet; until it is, click a fish to mark it by hand. See `CHANGELOG.md`.
+
+## What it shows
+- One square cell per fish, in journal order. The cell's colour is its state: not caught, caught, or **not caught and catchable in the room you are standing in**.
+- `AVAILABLE` (fish you still need that this room can give), `CAUGHT` and `TOTAL`.
+- All 60, the fish of the room you are in, only the groups you tick, or one group at a time. Groups are the game's own pool groups ("Greymoor Low", "Bay Kelp Deep"): pools that share a table of fish.
+- Hover a fish for its code name, hint, best pool, chance per cast and rooms.
+
+## Customising
+`Settings` (or right-click the window) has cell size, cells per row, gap, every colour including the window background (pick a flat colour to key out in OBS), group headings, hide-once-caught, and always-on-top. Everything is saved to `config.toml`; its path is shown under `About and log`.
+
+### Fish pictures
+Pictures are built in (`assets/icons`); a fish that has none yet shows its name. To use your own, put a PNG named after the fish (`Spindlefin.png`, or the code name `Spindle.png`) in the `icons` folder shown in Settings and restart.
+
+### Hotkeys
+Global, so they work while the game has focus. None are bound until you set them in Settings: all 60 / groups, next group, previous group, hide caught, clear click-marks, and one per group. Keys are typed by name: `F5`, `Numpad1`, `KeyG`, `Ctrl+Shift+KeyG`.
+
+## Platforms
+One self-contained executable each for Windows, Linux and macOS, from the [releases](https://github.com/ConstructiveCynicism/Silksong-FishTally/releases) page.
+
+- **Windows** - run the exe. SmartScreen warns on first run because the build is not code-signed.
+- **Linux** - `tar -xzf` and run. Reading another process's memory needs `kernel.yama.ptrace_scope=0`, or run the tracker with `sudo`. Global hotkeys read `/dev/input` (be in the `input` group) and fall back to X11.
+- **macOS** - `tar -xzf` and run from Terminal. macOS only lets root read another process's memory, so run it with `sudo`; it also asks for Input Monitoring permission for the hotkeys. Gatekeeper warns because the build is not notarised.
+
+The tracker only ever reads the game's memory; it never writes to it and makes no network connections.
+
+## Verifying a download
+Every release is built and attested by GitHub Actions; `SECURITY.md` has the `gh attestation verify` and checksum commands.
+
+## Building
+`cargo run` with [rustup](https://rustup.rs) installed; `cargo run -- --demo` runs without the game. `CONTRIBUTING.md` has the rest.
+
+## Attribution
+- Memory reading is written against [asr](https://github.com/LiveSplit/asr) and runs in [LiveSplit's auto splitting runtime](https://github.com/LiveSplit/livesplit-core); hotkeys are livesplit-hotkey. © Christopher Serr and contributors, MIT/Apache-2.0.
+- The game's known memory layout follows [silksong-autosplit-wasm](https://github.com/AlexKnauth/silksong-autosplit-wasm) by Alex Knauth, MIT.
+- Fish names, pool groups, chances and rooms were datamined by the HKSR (Hollow Knight speedrunning) community.
+- The window is [egui](https://github.com/emilk/egui).
+
+Full notices are in `THIRD-PARTY-NOTICES.md`. Original code is MIT, © ConstructiveCynicism (`LICENSE`).
+
+Hollow Knight: Silksong and the fish artwork are © Team Cherry. This is an unofficial fan tool, not affiliated with or endorsed by Team Cherry.

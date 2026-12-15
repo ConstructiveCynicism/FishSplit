@@ -1,0 +1,33 @@
+[package]
+name = "silksong-fish-tally"
+description = "Tracks which fish have been caught in a Silksong speedrun, read live from the game's memory."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "SilksongFishTally"
+path = "src/main.rs"
+
+[dependencies]
+fish-data.workspace = true
+directories = "6"
+eframe = { version = "0.38", default-features = false, features = [
+    "default_fonts",
+    "glow",
+    "wayland",
+    "x11",
+] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+# Fish icons are PNGs read from a folder at start.
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# The runtime LiveSplit runs auto splitters in, and its global hotkey hook. Neither is published
+# to crates.io at this version; both come from one pinned livesplit-core commit.
+livesplit-auto-splitting = { git = "https://github.com/LiveSplit/livesplit-core", rev = "77f3a1d668c2a96a914a5bf392dd4de60df2853f" }
+livesplit-hotkey = { git = "https://github.com/LiveSplit/livesplit-core", rev = "77f3a1d668c2a96a914a5bf392dd4de60df2853f" }

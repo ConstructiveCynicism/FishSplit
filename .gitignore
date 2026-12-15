@@ -1,0 +1,15 @@
+# Build outputs
+/target/
+
+# Working copies of game files stay local. Only the fish pictures in assets/icons are
+# committed; game code, decompiled source and dumps never are.
+/local/
+*.assets
+*.dll
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+/dist/

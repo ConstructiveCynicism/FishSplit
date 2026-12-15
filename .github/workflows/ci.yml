@@ -1,0 +1,116 @@
+# Lint, test and build on every push to main and every pull request.
+#
+# What the build jobs upload is a *test build*: it reports its version as
+# 0.1.0-ci.123+abc1234 (Settings > About and log, and --version), so a build handed to a runner
+# to try can be traced back to this run and this commit. On a push the files are attested as
+# well (see release.yml for what that buys); a pull request's build is not, since a PR from a
+# fork cannot be given the signing token.
+
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch supersedes a run still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    # rust-toolchain.toml names the version, the components and the wasm target.
+    - name: Install the pinned Rust toolchain
+      run: rustup toolchain install
+
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Format
+      run: cargo fmt --all -- --check
+
+    - name: Clippy (app and fish data)
+      run: cargo clippy --locked --all-targets -- -D warnings
+
+    - name: Clippy (memory reader, wasm)
+      run: cargo clippy --locked -p fishtally-reader --target wasm32-unknown-unknown -- -D warnings
+
+    - name: Test
+      run: cargo test --locked
+
+    - name: Test the release-notes script
+      run: scripts/test-release-notes.sh
+
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS minutes bill at ten times the rate on a private repository, so while this one
+        # is private the macOS build runs only when started by hand (workflow_dispatch) and in
+        # release.yml. Once the repository is public every run builds all three.
+        include: >-
+          ${{ fromJSON(
+          (github.event.repository.private && github.event_name != 'workflow_dispatch')
+          && '[{"os":"windows-latest","platform":"windows-x64"},{"os":"ubuntu-latest","platform":"linux-x64"}]'
+          || '[{"os":"windows-latest","platform":"windows-x64"},{"os":"ubuntu-latest","platform":"linux-x64"},{"os":"macos-latest","platform":"macos-universal"}]'
+          ) }}
+
+    permissions:
+      contents: read
+      # Build provenance: the attestation is signed with this run's OIDC identity.
+      id-token: write
+      attestations: write
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Install the pinned Rust toolchain
+      run: rustup toolchain install
+
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: ${{ matrix.platform }}
+
+    - name: Work out the build's version
+      id: version
+      shell: bash
+      run: |
+        version="$(scripts/version.sh)-ci.${{ github.run_number }}"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "FISHTALLY_VERSION=$version+${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+        echo "Building $version+${GITHUB_SHA::7}"
+
+    - name: Build and package
+      shell: bash
+      run: scripts/package.sh ${{ matrix.platform }}
+
+    - name: Upload test build
+      uses: actions/upload-artifact@v7
+      with:
+        name: SilksongFishTally-${{ steps.version.outputs.version }}-${{ matrix.platform }}
+        path: dist/
+        if-no-files-found: error
+
+    # Attestations need a public repository (or a paid plan); skipped while this one is private.
+    - name: Attest the test build
+      if: github.event_name != 'pull_request' && !github.event.repository.private
+      uses: actions/attest-build-provenance@v4
+      with:
+        subject-path: |
+          dist/*.exe
+          dist/*.tar.gz

@@ -179,14 +179,17 @@ impl App {
                 return;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let caught = (0..FISH_COUNT).filter(|&i| self.count(snap, i) > 0).count();
-                // Still needed, and this room's pools can give it.
-                let available = (0..FISH_COUNT)
-                    .filter(|&i| self.count(snap, i) == 0 && FISH[i].in_scene(&snap.scene))
-                    .count();
+                // AVAILABLE and CAUGHT are about the room Hornet is in: of the fish its pools
+                // can give, how many are still needed and how many are already caught.
+                // TOTAL is the whole journal.
+                let here = |i: &usize| FISH[*i].in_scene(&snap.scene);
+                let is_caught = |i: &usize| self.count(snap, *i) > 0;
+                let available = (0..FISH_COUNT).filter(here).filter(|i| !is_caught(i)).count();
+                let caught = (0..FISH_COUNT).filter(here).filter(is_caught).count();
+                let total = (0..FISH_COUNT).filter(is_caught).count();
                 // Laid out right to left, so the last count comes first.
                 for (label, color) in [
-                    (format!("TOTAL: {FISH_COUNT}"), colors.total_text),
+                    (format!("TOTAL: {total}/{FISH_COUNT}"), colors.total_text),
                     (format!("CAUGHT: {caught}"), colors.caught_text),
                     (format!("AVAILABLE: {available}"), colors.available_text),
                 ] {

@@ -1,6 +1,6 @@
 ### unreleased
 - first framework: a grid of the journal's 60 fish, one square cell each, coloured by state (not caught / caught / catchable in this room)
-- follows the room you are in: fish you still need that the room can give are highlighted, with AVAILABLE, CAUGHT and TOTAL counts
+- follows the room you are in: fish you still need that the room can give are highlighted, with AVAILABLE (this room, still needed), CAUGHT (this room, already caught) and TOTAL (everything caught, out of 60) counts
 - view all 60, just this room's fish, only the pool groups you tick, or one group at a time; optionally hide fish once caught
 - groups are the game's 76 pool groups, as datamined by the HKSR community
 - cell size, cells per row, gap and every colour (cells, window background, counter and heading text) are settings

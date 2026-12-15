@@ -79,7 +79,8 @@ pub struct Colors {
     pub caught: Rgb,
     /// Not caught yet, and catchable in the room Hornet is standing in.
     pub here: Rgb,
-    /// The three counts in the status bar.
+    /// The counts in the top strip: this room's still-needed and caught fish, and everything
+    /// caught so far.
     pub available_text: Rgb,
     pub caught_text: Rgb,
     pub total_text: Rgb,

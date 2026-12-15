@@ -46,8 +46,9 @@ async fn main() {
                 let game = Game::wait_attach(&process).await;
                 let mut fish = fish::Catches::new();
                 loop {
-                    report.scene(game.scene_name().as_deref().unwrap_or(""));
-                    let caught = fish.read(&game);
+                    let scene = game.scene_name().unwrap_or_default();
+                    report.scene(&scene);
+                    let caught = fish.read(&game, &scene);
                     report.status(if fish::MAPPED { STATUS_ATTACHED } else { STATUS_UNMAPPED });
                     report.caught(caught.as_ref());
                     next_tick().await;

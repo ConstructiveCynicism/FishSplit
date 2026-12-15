@@ -56,8 +56,8 @@ impl Icons {
                     let size = [img.width() as usize, img.height() as usize];
                     let pixels = ColorImage::from_rgba_unmultiplied(size, img.as_raw());
                     loaded += 1;
-                    // Sprites are drawn small; keep their edges when scaled up.
-                    Some(ctx.load_texture(FISH[i].id, pixels, TextureOptions::NEAREST))
+                    // The game's art is drawn larger than a cell; smooth it on the way down.
+                    Some(ctx.load_texture(FISH[i].id, pixels, TextureOptions::LINEAR))
                 }
                 Err(e) => {
                     log(format!("{origin}: {e}"));

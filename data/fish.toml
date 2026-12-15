@@ -5,7 +5,9 @@
 #   scenes   the scenes with a pool of this group
 #   fish     code names of the fish the group can give, in journal order
 # [[fish]]  in the in-game journal's order
-#   id       the game's code name for the fish (what memory holds)
+#   id       the game's code name for the fish
+#   item     its inventory item: the key memory and the save file hold catches under
+#            (written by tools/import_game.py)
 #   name     the name the journal shows
 #   hint     the journal's hint for where it lives
 #   rod      "" for any rod, else the lure/rod the fish needs
@@ -470,6 +472,7 @@ fish = ["Redwing", "White Flit", "Long Kite"]
 
 [[fish]]
 id = "Spindle"
+item = "Reelbug Spindle"
 name = "Spindlefin"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -480,6 +483,7 @@ scenes = ["Bay_Island_Pillars", "Bay_Island_Tavern", "Bay_Island_Twins"]
 
 [[fish]]
 id = "Sea Slug"
+item = "Reelbug Sea Slug"
 name = "Slig"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -490,6 +494,7 @@ scenes = ["Bay_01", "Bay_03", "Bay_04", "Bay_Cave_01", "Bay_Fort_01", "Bay_Fort_
 
 [[fish]]
 id = "Prawn Baby"
+item = "Reelbug Prawn Baby"
 name = "Squibble"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -500,6 +505,7 @@ scenes = ["Bay_01", "Bay_03", "Bay_04", "Bay_Fort_01", "Bay_Fort_02", "Bay_Fort_
 
 [[fish]]
 id = "Flit"
+item = "Reelbug Flit"
 name = "Flinnlin"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -510,6 +516,7 @@ scenes = ["Bay_Fort_01", "Bay_Fort_07", "Bay_Mansion", "Bay_Open_Sea", "Bay_Raft
 
 [[fish]]
 id = "Sea Crab"
+item = "Reelbug Sea Crab"
 name = "Sea Criggle"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -520,6 +527,7 @@ scenes = ["Bay_01", "Bay_Island_Clam"]
 
 [[fish]]
 id = "Urchin"
+item = "Reelbug Urchin"
 name = "Salt Urchin"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -530,6 +538,7 @@ scenes = ["Bay_Island_Clam", "Bay_Island_Tavern"]
 
 [[fish]]
 id = "Cucumber"
+item = "Reelbug Cucumber"
 name = "Cuegong"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -540,6 +549,7 @@ scenes = ["Bay_Island_Pillars", "Bay_Mansion"]
 
 [[fish]]
 id = "Hermit Basic"
+item = "Reelbug Hermit Basic"
 name = "Shell Hermit"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -550,6 +560,7 @@ scenes = ["Bay_Island_Test"]
 
 [[fish]]
 id = "Hermit Pod"
+item = "Reelbug Hermit Pod"
 name = "Pod Hermit"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -560,6 +571,7 @@ scenes = ["Bay_Island_Test"]
 
 [[fish]]
 id = "Hermit Point"
+item = "Reelbug Hermit Point"
 name = "Cone Hermit"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -570,6 +582,7 @@ scenes = ["Bay_Island_Test"]
 
 [[fish]]
 id = "Red Crab"
+item = "Reelbug Red Crab"
 name = "Red Grendis"
 hint = "They swim the vast, dark sea."
 rod = ""
@@ -580,6 +593,7 @@ scenes = ["Bay_Island_Clam", "Bay_Island_Pillars", "Bay_Treasure_Island"]
 
 [[fish]]
 id = "Blue Prawn"
+item = "Reelbug Blue Prawn"
 name = "Plasmified Squibble"
 hint = "Around the island wreathed in storm. Their shell has been overtaken by a foreign substance."
 rod = "lifeblood"
@@ -590,6 +604,7 @@ scenes = ["Bay_Island", "Bay_Island_Basement", "Bay_Island_Basement_03", "Bay_Ma
 
 [[fish]]
 id = "Blue Tock"
+item = "Reelbug Blue Tock"
 name = "Watertokk"
 hint = "Around the island wreathed in storm. Their shell has been overtaken by a foreign substance."
 rod = "lifeblood"
@@ -600,6 +615,7 @@ scenes = ["Bay_Island", "Bay_Island_Basement", "Bay_Island_Basement_03"]
 
 [[fish]]
 id = "Deep Jelly"
+item = "Reelbug Deep Jelly"
 name = "Plasmella"
 hint = "Around the island wreathed in storm. Their shell has been overtaken by a foreign substance."
 rod = "lifeblood"
@@ -610,6 +626,7 @@ scenes = ["Bay_Island", "Bay_Island_Basement", "Bay_Island_Basement_03"]
 
 [[fish]]
 id = "Seahorse"
+item = "Reelbug Seahorse"
 name = "Sorsha"
 hint = "In wet caves choked with salt and kelp."
 rod = ""
@@ -620,6 +637,7 @@ scenes = ["Bay_Cave_01", "Bay_Cave_02", "Bay_Cave_03", "Bay_Cave_04", "Bay_Cave_
 
 [[fish]]
 id = "Worm"
+item = "Reelbug Worm"
 name = "Lydra"
 hint = "In wet caves choked with salt and kelp."
 rod = ""
@@ -630,6 +648,7 @@ scenes = ["Bay_Cave_01", "Bay_Cave_02", "Bay_Cave_03", "Bay_Cave_04", "Bay_Cave_
 
 [[fish]]
 id = "Kelp Jelly"
+item = "Reelbug Kelp Jelly"
 name = "Laoma"
 hint = "In wet caves choked with salt and kelp."
 rod = ""
@@ -640,6 +659,7 @@ scenes = ["Bay_Cave_01", "Bay_Cave_02", "Bay_Cave_03", "Bay_Cave_04", "Bay_Cave_
 
 [[fish]]
 id = "Jelly"
+item = "Reelbug Jelly"
 name = "Sea Gel"
 hint = "In wet caves choked with salt and kelp."
 rod = ""
@@ -650,6 +670,7 @@ scenes = ["Bay_Cave_01", "Bay_Cave_02", "Bay_Cave_03", "Bay_Cave_04", "Bay_Cave_
 
 [[fish]]
 id = "Blue Jelly"
+item = "Reelbug Blue Jelly"
 name = "Plasmified Gel"
 hint = "In wet caves choked with salt and kelp. Their shell has been overtaken by a foreign substance"
 rod = "lifeblood"
@@ -660,6 +681,7 @@ scenes = ["Bay_Cave_01", "Bay_Cave_02", "Bay_Cave_03", "Bay_Cave_04", "Bay_Cave_
 
 [[fish]]
 id = "Deep Worm"
+item = "Reelbug Deep Worm"
 name = "Plasmamor"
 hint = "In wet caves choked with salt and kelp. Their shell has been overtaken by a foreign substance"
 rod = "lifeblood"
@@ -670,6 +692,7 @@ scenes = ["Bay_Cave_01", "Bay_Cave_02", "Bay_Cave_03", "Bay_Cave_04", "Bay_Cave_
 
 [[fish]]
 id = "Grand Jelly"
+item = "Reelbug Grand Jelly"
 name = "Grand Sea Gel"
 hint = "They wait in the dark at the sea's deepest depth."
 rod = ""
@@ -680,6 +703,7 @@ scenes = ["Bay_Cave_10"]
 
 [[fish]]
 id = "Deep Fly"
+item = "Reelbug Deep Fly"
 name = "Lady's Veil"
 hint = "They wait in the dark at the sea's deepest depth."
 rod = ""
@@ -690,6 +714,7 @@ scenes = ["Bay_Cave_10"]
 
 [[fish]]
 id = "Moss"
+item = "Reelbug Moss"
 name = "Mosspuggle"
 hint = "In vibrant moss, far from these waters."
 rod = ""
@@ -700,6 +725,7 @@ scenes = ["Bonegrave", "Crawl_02", "Tut_02", "Weave_11"]
 
 [[fish]]
 id = "Dragonfly"
+item = "Reelbug Dragonfly"
 name = "Pendralin"
 hint = "In vibrant moss, far from these waters."
 rod = ""
@@ -710,6 +736,7 @@ scenes = ["Arborium_09", "Bonegrave", "Crawl_02", "Tut_02", "Weave_03", "Weave_0
 
 [[fish]]
 id = "Bone Worm Tiny"
+item = "Reelbug Bone Worm Tiny"
 name = "Chask"
 hint = "Beneath the bone, in lava lakes."
 rod = "somewhat-lava"
@@ -720,6 +747,7 @@ scenes = ["Bonegrave", "Crawl_02", "Tut_02", "Weave_11", "Abyss_03", "Bone_02", 
 
 [[fish]]
 id = "Bone Basic"
+item = "Reelbug Bone Basic"
 name = "Marrowmunda"
 hint = "Beneath the bone, in lava lakes."
 rod = "lava"
@@ -730,6 +758,7 @@ scenes = ["Abyss_03", "Bone_02", "Bone_09", "Bone_16", "Bone_East_01", "Bone_Eas
 
 [[fish]]
 id = "Bone Worm"
+item = "Reelbug Bone Worm"
 name = "Borne"
 hint = "Beneath the bone, in lava lakes."
 rod = "lava"
@@ -740,6 +769,7 @@ scenes = ["Abyss_03", "Bone_02", "Bone_09", "Bone_16", "Bone_East_01", "Bone_Eas
 
 [[fish]]
 id = "Rock"
+item = "Reelbug Rock"
 name = "Chuttle"
 hint = "Beneath the bone, in lava lakes."
 rod = "lava"
@@ -750,6 +780,7 @@ scenes = ["Abyss_03", "Abyss_09", "Bone_02", "Bone_09", "Bone_16", "Bone_East_01
 
 [[fish]]
 id = "Rock Glow"
+item = "Reelbug Rock Glow"
 name = "Gem Chuttle"
 hint = "Near steel structures, built to mine blazing stone."
 rod = "lava"
@@ -760,6 +791,7 @@ scenes = ["Abyss_03", "Abyss_09", "Bone_East_LavaChallenge", "Dock_02", "Dock_02
 
 [[fish]]
 id = "Tarslug"
+item = "Reelbug Tar Slug"
 name = "Lavaslig"
 hint = "Near steel structures, built to mine blazing stone."
 rod = "lava"
@@ -770,6 +802,7 @@ scenes = ["Abyss_03", "Abyss_09", "Bone_East_01", "Bone_East_02", "Bone_East_02b
 
 [[fish]]
 id = "Bone Urchin"
+item = "Reelbug Bone Urchin"
 name = "Skurklin"
 hint = "Across cindered fields at Pharloom's base."
 rod = "lava"
@@ -780,6 +813,7 @@ scenes = ["Abyss_03", "Bone_East_02", "Bone_East_02b", "Bone_East_07", "Bone_Eas
 
 [[fish]]
 id = "Sail"
+item = "Reelbug Sail"
 name = "Salornia"
 hint = "Through sparkling waters in the bones of an ancient beast."
 rod = ""
@@ -790,6 +824,7 @@ scenes = ["Sprintmaster_Cave"]
 
 [[fish]]
 id = "Redleaf"
+item = "Reelbug Redleaf"
 name = "Greyleaf"
 hint = "Upon the moors, in still, dark pools."
 rod = ""
@@ -800,6 +835,7 @@ scenes = ["Greymoor_03", "Greymoor_08", "Greymoor_12", "Greymoor_13", "Greymoor_
 
 [[fish]]
 id = "Greyrag"
+item = "Reelbug Greyrag"
 name = "Raggle"
 hint = "Upon the moors, in still, dark pools."
 rod = ""
@@ -810,6 +846,7 @@ scenes = ["Greymoor_03", "Greymoor_08", "Greymoor_12", "Greymoor_13", "Greymoor_
 
 [[fish]]
 id = "Chunky"
+item = "Reelbug Chunky"
 name = "Squarb"
 hint = "Upon the moors, in still, dark pools."
 rod = ""
@@ -820,6 +857,7 @@ scenes = ["Greymoor_08", "Greymoor_15", "Greymoor_15b", "Greymoor_16", "Greymoor
 
 [[fish]]
 id = "Wispcroak"
+item = "Reelbug Wispcroak"
 name = "Ooglig"
 hint = "Above the grey plains, in a grove grown thick."
 rod = ""
@@ -830,6 +868,7 @@ scenes = ["Wisp_02"]
 
 [[fish]]
 id = "Pondskater"
+item = "Reelbug Pondskater"
 name = "Pondpollo"
 hint = "It hides within the tangled wood."
 rod = ""
@@ -840,6 +879,7 @@ scenes = ["Arborium_05", "Shellwood_01", "Shellwood_02", "Shellwood_04b", "Shell
 
 [[fish]]
 id = "Stick"
+item = "Reelbug Stick Insect"
 name = "Splinterswim"
 hint = "It hides within the tangled wood."
 rod = ""
@@ -850,6 +890,7 @@ scenes = ["Arborium_05", "Shellwood_01", "Shellwood_02", "Shellwood_04b", "Shell
 
 [[fish]]
 id = "Kite"
+item = "Reelbug Kite"
 name = "Mandara"
 hint = "It hides within the tangled wood."
 rod = ""
@@ -860,6 +901,7 @@ scenes = ["Shellwood_01", "Shellwood_02", "Shellwood_04b", "Shellwood_11", "Shel
 
 [[fish]]
 id = "Servitor"
+item = "Reelbug Servitor"
 name = "Servitor Lis"
 hint = "Beside the moss, in a shrine of spiders."
 rod = ""
@@ -870,6 +912,7 @@ scenes = ["Shadow_Weavehome", "Weave_03", "Weave_07"]
 
 [[fish]]
 id = "Spindle Gold"
+item = "Reelbug Gold Spindle"
 name = "Gildspindle"
 hint = "Atop the grand citadel, in waters flowing fast."
 rod = ""
@@ -880,6 +923,7 @@ scenes = ["Hang_02", "Hang_03", "Hang_09", "Hang_10", "Hang_13"]
 
 [[fish]]
 id = "Angel"
+item = "Reelbug Angel"
 name = "Engel"
 hint = "Atop the grand citadel, in waters flowing fast."
 rod = ""
@@ -890,6 +934,7 @@ scenes = ["Hang_02", "Hang_03", "Hang_09", "Hang_10", "Hang_13"]
 
 [[fish]]
 id = "Cauldron Bug"
+item = "Reelbug Cauldron Bug"
 name = "Smelg"
 hint = "In smelting pools buried below the gilded capital."
 rod = "lava"
@@ -900,6 +945,7 @@ scenes = ["Under_13", "Under_18", "Under_19", "Under_19b"]
 
 [[fish]]
 id = "Shardswimmer"
+item = "Reelbug Shardswimmer"
 name = "Shardfin"
 hint = "In smelting pools buried below the gilded capital."
 rod = "lava"
@@ -910,6 +956,7 @@ scenes = ["Bone_East_08", "Bone_East_09", "Bone_East_14", "Bone_East_14b", "Unde
 
 [[fish]]
 id = "Coral Nut"
+item = "Reelbug Coralnut"
 name = "Crust Urchin"
 hint = "In the fortress prison, where crust meets stone."
 rod = ""
@@ -920,6 +967,7 @@ scenes = ["Slab_03", "Slab_07", "Slab_12"]
 
 [[fish]]
 id = "Iceshard"
+item = "Reelbug Iceshard"
 name = "Okara-kara"
 hint = "Search inside the frosted peak."
 rod = ""
@@ -930,6 +978,7 @@ scenes = ["Peak_02", "Peak_04", "Peak_05c", "Peak_05e", "Peak_06"]
 
 [[fish]]
 id = "Iceflake"
+item = "Reelbug Iceflake"
 name = "Mneminite"
 hint = "Search inside the frosted peak."
 rod = ""
@@ -940,6 +989,7 @@ scenes = ["Peak_02", "Peak_04", "Peak_05c", "Peak_05e", "Peak_06"]
 
 [[fish]]
 id = "Grand Iceflake"
+item = "Reelbug Grand Iceflake"
 name = "Mnemonodite"
 hint = "Search inside the frosted peak."
 rod = ""
@@ -950,6 +1000,7 @@ scenes = ["Peak_05e", "Peak_06"]
 
 [[fish]]
 id = "Scuttler"
+item = "Reelbug Scuttler"
 name = "Scutter"
 hint = "Cast beside the many cages."
 rod = ""
@@ -960,6 +1011,7 @@ scenes = ["Arborium_05", "Dust_02", "Dust_04", "Dust_05", "Dust_06", "Dust_10", 
 
 [[fish]]
 id = "Mucklip"
+item = "Reelbug Mucklip"
 name = "Mucklip"
 hint = "Cast beside the many cages."
 rod = ""
@@ -970,6 +1022,7 @@ scenes = ["Bay_04", "Dust_02", "Dust_04", "Dust_05", "Dust_06", "Dust_09", "Dust
 
 [[fish]]
 id = "Mosquito Larva"
+item = "Reelbug Mosquito Larva"
 name = "Squittle"
 hint = "In waters choked by maggots and muck."
 rod = ""
@@ -980,6 +1033,7 @@ scenes = ["Bay_04", "Bay_06", "Dust_09", "Shadow_01", "Shadow_02", "Shadow_03", 
 
 [[fish]]
 id = "Swamp Worm"
+item = "Reelbug Swamp Worm"
 name = "Morg"
 hint = "In waters choked by maggots and muck."
 rod = ""
@@ -990,6 +1044,7 @@ scenes = ["Aqueduct_01", "Aqueduct_03", "Aqueduct_04", "Aqueduct_05", "Aqueduct_
 
 [[fish]]
 id = "Muckbaby"
+item = "Reelbug Muckbaby"
 name = "Scradlug"
 hint = "In waters choked by maggots and muck."
 rod = ""
@@ -1000,6 +1055,7 @@ scenes = ["Bay_06", "Shadow_08", "Shadow_11", "Shadow_13", "Shadow_27"]
 
 [[fish]]
 id = "Goldsack"
+item = "Reelbug Goldsack"
 name = "Golsac"
 hint = "In waters choked by maggots and muck."
 rod = ""
@@ -1010,6 +1066,7 @@ scenes = ["Aqueduct_01", "Aqueduct_03", "Aqueduct_04", "Aqueduct_05", "Aqueduct_
 
 [[fish]]
 id = "Mosquito Larva Spit"
+item = "Reelbug Mosquito Spit Larva"
 name = "Spit Squittle"
 hint = "Within once flowing waters turned sick and stagnant."
 rod = ""
@@ -1020,6 +1077,7 @@ scenes = ["Aqueduct_01", "Aqueduct_03", "Aqueduct_04", "Aqueduct_05", "Aqueduct_
 
 [[fish]]
 id = "Gourd"
+item = "Reelbug Gourd"
 name = "Gorrag"
 hint = "Within once flowing waters turned sick and stagnant."
 rod = ""
@@ -1030,6 +1088,7 @@ scenes = ["Aqueduct_01", "Aqueduct_03", "Aqueduct_04", "Aqueduct_05", "Aqueduct_
 
 [[fish]]
 id = "Redwing"
+item = "Reelbug Redwing"
 name = "Whitewing"
 hint = "Swimming shallow in the purest, palest waters."
 rod = ""
@@ -1040,6 +1099,7 @@ scenes = ["Aqueduct_05", "Aqueduct_05_festival", "Bay_05", "Shadow_24", "Sprintm
 
 [[fish]]
 id = "White Flit"
+item = "Reelbug White Flit"
 name = "Fleur"
 hint = "Swimming shallow in the purest, palest waters."
 rod = ""
@@ -1050,6 +1110,7 @@ scenes = ["Aqueduct_05", "Aqueduct_05_festival", "Bay_05"]
 
 [[fish]]
 id = "Long Kite"
+item = "Reelbug Long Kite"
 name = "Floonid"
 hint = "Swimming shallow in the purest, palest waters."
 rod = ""
@@ -1060,6 +1121,7 @@ scenes = ["Aqueduct_05", "Aqueduct_05_festival", "Bay_05", "Shadow_24"]
 
 [[fish]]
 id = "Cloverleaf"
+item = "Reelbug Cloverleaf"
 name = "Greenleaf"
 hint = "Once alive in green caves lost to time. Could it still exist?"
 rod = ""

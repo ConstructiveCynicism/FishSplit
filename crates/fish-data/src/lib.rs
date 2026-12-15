@@ -42,8 +42,11 @@ pub enum Rod {
 
 #[derive(Debug)]
 pub struct Fish {
-    /// The game's code name: what memory and the save file hold.
+    /// The game's code name (its "Reelbug" asset). Keys the config file and the pictures.
     pub id: &'static str,
+    /// The fish's inventory item, which is what memory and the save file key catches by.
+    /// Usually "Reelbug " + the code name, but not always ("Reelbug Gold Spindle").
+    pub item: &'static str,
     /// The name the journal shows.
     pub name: &'static str,
     /// The journal's hint for where it lives.
@@ -68,6 +71,11 @@ include!(concat!(env!("OUT_DIR"), "/table.rs"));
 /// Index into [`FISH`] of the fish with this code name.
 pub fn index_of(id: &str) -> Option<usize> {
     FISH.iter().position(|f| f.id == id)
+}
+
+/// Index into [`FISH`] of the fish with this inventory item name.
+pub fn index_of_item(item: &str) -> Option<usize> {
+    FISH.iter().position(|f| f.item == item)
 }
 
 /// The fish of one group, in journal order, with their indices into [`FISH`].
@@ -110,5 +118,13 @@ mod tests {
         assert_eq!(index_of("Spindle"), Some(0));
         assert_eq!(FISH[index_of("Deep Fly").unwrap()].name, "Lady's Veil");
         assert_eq!(index_of("Spindlefin"), None);
+    }
+
+    #[test]
+    fn lookup_by_item() {
+        assert_eq!(index_of_item("Reelbug Spindle"), Some(0));
+        // Not "Reelbug " + the code name.
+        assert_eq!(index_of_item("Reelbug Gold Spindle"), index_of("Spindle Gold"));
+        assert_eq!(index_of_item("Spindle"), None);
     }
 }

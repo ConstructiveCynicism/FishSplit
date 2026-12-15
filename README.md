@@ -2,7 +2,7 @@
 
 A stream-friendly window of the 60 fish in Hollow Knight: Silksong's journal, for speedruns that catch them all. It reads the running game, so the grid fills in by itself as fish are caught.
 
-> **Status: framework.** The window, hotkeys, settings, room tracking and release pipeline work. Reading *catches* from the game's memory is the next step and is not in yet; until it is, click a fish to mark it by hand. See `CHANGELOG.md`.
+> **Status: reads catches on Windows.** Catches, the room you are in and the fish pictures all come from the game; checked against Silksong 1.1.33404 on Windows. Linux and macOS builds use the same reader but have not been run against the game yet. No release has been tagged. See `CHANGELOG.md`.
 
 ## What it shows
 - One square cell per fish, in journal order. The cell's colour is its state: not caught, caught, or **not caught and catchable in the room you are standing in**.
@@ -17,7 +17,7 @@ Right-click the window for `Settings` (its own window). It has cell size, cells 
 The dot in the top left is green while the game is connected and red while it is not. The room name beside it and the counts can each be turned off; there is no other status text. What the tool is doing goes to `SilksongFishTally.log` beside the settings file (paths are under `About` in Settings) - send that file when reporting a problem.
 
 ### Fish pictures
-Pictures are built in (`assets/icons`); a fish that has none yet shows its name. To use your own, put a PNG named after the fish (`Spindlefin.png`, or the code name `Spindle.png`) in the `icons` folder shown in Settings and restart.
+Pictures are built in (`assets/icons`): the game's own drawing of each fish, from the catch board. To use your own, put a PNG named after the fish (`Spindlefin.png`, or the code name `Spindle.png`) in the `icons` folder shown in Settings and restart.
 
 ### Hotkeys
 Global, so they work while the game has focus. None are bound until you set them in Settings: all 60 / groups, next group, previous group, hide caught, clear click-marks, and one per group. Keys are typed by name: `F5`, `Numpad1`, `KeyG`, `Ctrl+Shift+KeyG`.

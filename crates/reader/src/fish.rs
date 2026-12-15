@@ -1,41 +1,174 @@
 //! Where the game keeps which fish have been caught.
 //!
-//! NOT MAPPED YET. Nothing public documents where Silksong stores journal catches, and this
-//! was written without the game's files to hand. Until `read` is filled in, [`MAPPED`] is
-//! false, the reader reports `STATUS_UNMAPPED`, and the app says so rather than showing an
-//! empty journal as if it were real.
+//! Checked against Silksong 1.1.33404 (Unity 6000.0.61f1), from its Assembly-CSharp and a
+//! running game. A fish ("Reelbug") is an ordinary inventory item, so there are two records:
 //!
-//! What to find out from Assembly-CSharp:
-//!   * the field path from `GameManager._instance.playerData` (or a manager singleton) to the
-//!     fish records, and its type (`List<T>`, `Dictionary<string, T>`, a named-bool struct...);
-//!   * whether a record is keyed by the code name in `fish_data::FISH[i].id` ("Spindle",
-//!     "Bone Worm Tiny", ...) or by something else that then needs a column in data/fish.toml;
-//!   * whether "caught" is a bool, a count, or a count plus a "seen" flag.
+//!   * `PlayerData.Collectables` - what Hornet is carrying: item name -> `{ Amount, IsSeenMask,
+//!     AmountWhileHidden }`. A catch adds one to `Amount` (to `AmountWhileHidden` while the
+//!     inventory is forced bare).
+//!   * `PlayerData.ReelbugsDeposited` - what has been handed in at the catch board: item name ->
+//!     `{ IsDeposited, HasSeenInRelicBoard }`. Handing in takes every fish out of the
+//!     inventory and then marks each kind deposited.
 //!
-//! asr already has the readers that will be needed: `Module::get_list_offsets` /
-//! `read_reference_list`, `get_dictionary_offsets` / `read_dictionary`, `read_string_object`.
-//! The auto splitter's `find_collectable` (PlayerData.Collectables, a serialized
-//! name -> amount list) is the closest existing example of the shape this is likely to take.
+//! Both are a `SerializableNamedList`, whose live data is the `RuntimeData` dictionary (the
+//! `savedData` list beside it is only filled when the game saves). The keys are the item
+//! names in `fish_data::FISH[i].item`. The game itself counts a fish as collected when it is
+//! deposited or the amount carried is above zero (`ReelbugListQuestTarget`), and so does this.
 
+use alloc::{collections::BTreeMap, string::String};
+
+use asr::{
+    Address, Address64,
+    game_engine::unity::{DictionaryOffsets, mono::UnityPointer},
+};
 use fish_data::FISH_COUNT;
 
 use crate::game::Game;
 
 /// Flip to true in the same change that makes [`Catches::read`] return real data.
-pub const MAPPED: bool = false;
+pub const MAPPED: bool = true;
 
-/// Whatever is worth keeping between ticks (resolved offsets, the collection's version counter
-/// so an unchanged collection is not re-walked, name -> index matches).
-pub struct Catches {}
+/// Every kind of item the game has is a few hundred; a dictionary claiming more is a bad read.
+const MAX_ITEMS: usize = 1024;
+/// The longest fish item name is 27 characters. A longer name is some other item.
+const MAX_ITEM_NAME: usize = 48;
+
+/// `CollectableItemsData.Data`: Amount, IsSeenMask, AmountWhileHidden.
+type Carried = [i32; 3];
+/// `BasicCollectionBoardData.Data`: IsDeposited, HasSeenInRelicBoard (a bool is one byte).
+type Board = [u8; 2];
+
+pub struct Catches {
+    carried: NamedData,
+    deposited: NamedData,
+    /// Which fish a key string is, by the string's address. Only holds keys that were in a
+    /// dictionary on the last tick: a string still referenced has not been freed, so its
+    /// address cannot have come to mean another name.
+    names: BTreeMap<u64, Option<usize>>,
+    /// What was last reported and the scene it was read in, for [`Catches::hold`].
+    last: Option<([u32; FISH_COUNT], String)>,
+}
+
+/// One of PlayerData's `SerializableNamedList` fields.
+struct NamedData {
+    runtime_data: UnityPointer<4>,
+    offsets: Option<DictionaryOffsets>,
+}
+
+impl NamedData {
+    fn new(field: &'static str) -> Self {
+        Self {
+            runtime_data: UnityPointer::new(
+                "GameManager",
+                0,
+                &["_instance", "playerData", field, "RuntimeData"],
+            ),
+            offsets: None,
+        }
+    }
+
+    /// Where the reference to the dictionary is stored, and how the dictionary lays out.
+    fn locate(&mut self, game: &Game) -> Option<(Address, DictionaryOffsets)> {
+        let at = self.runtime_data.deref_offsets(game.process, &game.module, &game.image).ok()?;
+        if self.offsets.is_none() {
+            self.offsets = game.module.get_dictionary_offsets(game.process, at);
+        }
+        Some((at, self.offsets?))
+    }
+}
 
 impl Catches {
     pub fn new() -> Self {
-        Self {}
+        Self {
+            carried: NamedData::new("Collectables"),
+            deposited: NamedData::new("ReelbugsDeposited"),
+            names: BTreeMap::new(),
+            last: None,
+        }
     }
 
-    /// Times each fish has been caught, in table order. `None` when the data cannot be read
-    /// right now (no save loaded, pointer path not resolved) - never zeros as a stand-in.
-    pub fn read(&mut self, _game: &Game) -> Option<[u32; FISH_COUNT]> {
-        None
+    /// How many of each fish count as caught, in table order: the number carried, or 1 for a
+    /// fish that is only on the board. `None` when the data cannot be read right now (no
+    /// PlayerData yet, a read that failed) - never zeros as a stand-in.
+    pub fn read(&mut self, game: &Game, scene: &str) -> Option<[u32; FISH_COUNT]> {
+        let counts = self.read_now(game);
+        if counts.is_none() {
+            self.last = None;
+        }
+        let mut counts = counts?;
+        self.hold(&mut counts, scene);
+        self.last = Some((counts, scene.into()));
+        Some(counts)
+    }
+
+    fn read_now(&mut self, game: &Game) -> Option<[u32; FISH_COUNT]> {
+        let (carried_at, carried_offsets) = self.carried.locate(game)?;
+        let (board_at, board_offsets) = self.deposited.locate(game)?;
+        let carried = game
+            .module
+            .read_dictionary::<Address64, Carried, MAX_ITEMS>(
+                game.process,
+                carried_offsets,
+                carried_at,
+            )
+            .ok()?;
+        let board = game
+            .module
+            .read_dictionary::<Address64, Board, MAX_ITEMS>(game.process, board_offsets, board_at)
+            .ok()?;
+
+        let mut names = BTreeMap::new();
+        let mut counts = [0u32; FISH_COUNT];
+        for (key, [amount, _seen, hidden]) in carried {
+            if let Some(fish) = self.fish_of(game, key, &mut names) {
+                let held = amount.max(0) as u32 + hidden.max(0) as u32;
+                counts[fish] = counts[fish].max(held);
+            }
+        }
+        for (key, [deposited, _seen]) in board {
+            if let Some(fish) = self.fish_of(game, key, &mut names)
+                && deposited != 0
+            {
+                counts[fish] = counts[fish].max(1);
+            }
+        }
+        self.names = names;
+        Some(counts)
+    }
+
+    /// The fish a dictionary key names, if it names one. `seen` collects this tick's keys.
+    fn fish_of(
+        &self,
+        game: &Game,
+        key: Address64,
+        seen: &mut BTreeMap<u64, Option<usize>>,
+    ) -> Option<usize> {
+        let fish = match self.names.get(&key.value()) {
+            Some(&known) => known,
+            None => game
+                .module
+                .read_string_object::<MAX_ITEM_NAME>(game.process, key.into())
+                .ok()
+                .and_then(|name| String::from_utf16(name.as_slice()).ok())
+                .and_then(|name| fish_data::index_of_item(&name)),
+        };
+        seen.insert(key.value(), fish);
+        fish
+    }
+
+    /// Handing fish in at the board empties the inventory first and marks them deposited one
+    /// at a time as the board animates, so for a moment a caught fish is in neither record.
+    /// A fish therefore stays caught until the scene changes. Loading another save always
+    /// passes through the menu, so this never carries a catch from one save into another.
+    fn hold(&self, counts: &mut [u32; FISH_COUNT], scene: &str) {
+        if let Some((last, last_scene)) = &self.last
+            && last_scene == scene
+        {
+            for (now, before) in counts.iter_mut().zip(last) {
+                if *now == 0 {
+                    *now = *before;
+                }
+            }
+        }
     }
 }

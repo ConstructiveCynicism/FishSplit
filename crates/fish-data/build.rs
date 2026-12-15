@@ -22,6 +22,7 @@ struct Group {
 #[derive(Deserialize)]
 struct Fish {
     id: String,
+    item: String,
     name: String,
     hint: String,
     rod: String,
@@ -48,6 +49,8 @@ fn main() {
         assert!(seen.insert(&f.id), "duplicate fish id {:?}", f.id);
         // The protocol separates counts with commas and the config keys marks by id.
         assert!(!f.id.contains([',', '=', '\n']), "fish id {:?} has a reserved character", f.id);
+        // An empty item would never match and the fish could never show as caught.
+        assert!(!f.item.is_empty(), "fish {:?} has no item: run tools/import_game.py", f.id);
     }
 
     let mut out = String::new();
@@ -88,9 +91,9 @@ fn main() {
         };
         writeln!(
             out,
-            "    Fish {{ id: {:?}, name: {:?}, hint: {:?}, rod: {rod}, best_pool: {:?}, \
-             best_chance: {:?}, best_scenes: &{:?}, scenes: &{:?} }},",
-            f.id, f.name, f.hint, f.best_pool, f.best_chance, f.best_scenes, f.scenes
+            "    Fish {{ id: {:?}, item: {:?}, name: {:?}, hint: {:?}, rod: {rod}, \
+             best_pool: {:?}, best_chance: {:?}, best_scenes: &{:?}, scenes: &{:?} }},",
+            f.id, f.item, f.name, f.hint, f.best_pool, f.best_chance, f.best_scenes, f.scenes
         )
         .unwrap();
     }

@@ -1,4 +1,7 @@
 ### unreleased
+- catches are read from the game: a fish counts as caught while you carry one or once it has been handed in at the catch board, the same rule the game uses; checked against Silksong 1.1.33404 on Windows
+- every fish has its picture, the game's own drawing from the catch board
+- the log file names each fish as it is caught, and lists what the save has whenever one is loaded
 - first framework: a grid of the journal's 60 fish, one square cell each, coloured by state (not caught / caught / catchable in this room)
 - follows the room you are in: fish you still need that the room can give are highlighted, with AVAILABLE (this room, still needed), CAUGHT (this room, already caught) and TOTAL (everything caught, out of 60) counts
 - view all 60, just this room's fish, only the pool groups you tick, or one group at a time; optionally hide fish once caught

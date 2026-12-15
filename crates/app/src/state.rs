@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use fish_data::{
-    FISH_COUNT,
+    FISH, FISH_COUNT,
     protocol::{
         KEY_CAUGHT, KEY_HELLO, KEY_SCENE, KEY_STATUS, STATUS_ATTACHED, STATUS_ATTACHING,
         STATUS_UNMAPPED, STATUS_WAITING, decode_caught, hello_matches,
@@ -88,10 +88,44 @@ impl Tracker {
                 self.log(format!("reader: {value}"));
             }
             KEY_SCENE => self.scene = value.to_owned(),
-            KEY_CAUGHT => self.caught = decode_caught(value),
+            KEY_CAUGHT => {
+                let now = decode_caught(value);
+                self.log_catches(now.as_ref());
+                self.caught = now;
+            }
             _ => return false,
         }
         true
+    }
+
+    /// The log's record of a run: each new fish, and whenever the whole picture changes (a
+    /// save loaded, the game no longer readable).
+    fn log_catches(&mut self, now: Option<&[u32; FISH_COUNT]>) {
+        let total = |counts: &[u32; FISH_COUNT]| counts.iter().filter(|&&c| c > 0).count();
+        let summary = |counts: &[u32; FISH_COUNT]| {
+            let names: Vec<_> =
+                (0..FISH_COUNT).filter(|&i| counts[i] > 0).map(|i| FISH[i].name).collect();
+            format!("catches: {}/{FISH_COUNT} {}", names.len(), names.join(", "))
+        };
+        match (self.caught, now) {
+            (Some(_), None) => self.log("catches: cannot be read"),
+            (None, Some(now)) => self.log(summary(now)),
+            (Some(before), Some(now)) => {
+                let new: Vec<_> =
+                    (0..FISH_COUNT).filter(|&i| before[i] == 0 && now[i] > 0).collect();
+                let lost = (0..FISH_COUNT).any(|i| before[i] > 0 && now[i] == 0);
+                if lost || new.len() > 3 {
+                    self.log(summary(now));
+                } else {
+                    let mut count = total(&before);
+                    for i in new {
+                        count += 1;
+                        self.log(format!("caught: {} ({count}/{FISH_COUNT})", FISH[i].name));
+                    }
+                }
+            }
+            (None, None) => {}
+        }
     }
 }
 

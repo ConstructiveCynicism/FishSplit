@@ -21,6 +21,7 @@ use crate::{
     fonts,
     hotkeys::Bindings,
     icons::{self, Icons},
+    logfile,
     source::{self, Notify},
     state::{Link, Shared, Tracker},
     view::{Action, Mode},
@@ -159,25 +160,31 @@ impl App {
         self.saved = self.config.clone();
     }
 
+    /// The strip along the top: a dot (green = game connected, red = not), the room, and the
+    /// counts. No status wording - what is going on is in the log file.
     fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) {
+        let (view, colors, text) =
+            (&self.config.view, &self.config.view.colors, &self.config.view.text);
+        let font = FontId::new(text.counter_size, fonts::family());
         ui.horizontal(|ui| {
-            let (connected, text) = status_text(snap);
+            let connected = matches!(snap.link, Link::Attached | Link::Unmapped | Link::Demo);
+            let (dot, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
             let color = if connected { CONNECTED } else { DISCONNECTED };
-            let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
             ui.painter().circle_filled(dot.center(), 5.0, color);
-            ui.label(text);
+            if view.show_room {
+                let room = RichText::new(&snap.scene).font(font.clone());
+                ui.label(room.color(colors.total_text.color()));
+            }
+            if !view.show_counter {
+                return;
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.small_button("Settings").clicked() {
-                    self.settings_open = !self.settings_open;
-                }
                 let caught = (0..FISH_COUNT).filter(|&i| self.count(snap, i) > 0).count();
                 // Still needed, and this room's pools can give it.
                 let available = (0..FISH_COUNT)
                     .filter(|&i| self.count(snap, i) == 0 && FISH[i].in_scene(&snap.scene))
                     .count();
                 // Laid out right to left, so the last count comes first.
-                let (colors, text) = (&self.config.view.colors, &self.config.view.text);
-                let font = FontId::new(text.counter_size, fonts::family());
                 for (label, color) in [
                     (format!("TOTAL: {FISH_COUNT}"), colors.total_text),
                     (format!("CAUGHT: {caught}"), colors.caught_text),
@@ -405,13 +412,12 @@ impl App {
         });
 
         ui.separator();
-        ui.collapsing("About and log", |ui| {
+        ui.collapsing("About", |ui| {
             ui.label(format!("Silksong Fish Tally {VERSION}"));
-            if let Some(path) = config::path() {
-                ui.label(format!("Settings: {}", path.display()));
-            }
-            for line in &self.shared.lock().unwrap().log {
-                ui.label(RichText::new(line).monospace().small());
+            for (what, path) in [("Settings", config::path()), ("Log", logfile::path())] {
+                if let Some(path) = path {
+                    ui.label(format!("{what}: {}", path.display()));
+                }
             }
         });
     }
@@ -425,12 +431,15 @@ impl eframe::App for App {
         let snap = self.snapshot();
         let ctx = ui.ctx().clone();
 
+        let fill = self.config.view.colors.background.color();
         if self.config.view.show_status {
-            egui::Panel::top("status").show(ui, |ui| self.status_bar(ui, &snap));
+            let strip = egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(4, 2));
+            egui::Panel::top("status")
+                .frame(strip)
+                .show_separator_line(false)
+                .show(ui, |ui| self.status_bar(ui, &snap));
         }
-        let background = egui::Frame::central_panel(ui.style())
-            .fill(self.config.view.colors.background.color())
-            .inner_margin(0.0);
+        let background = egui::Frame::central_panel(ui.style()).fill(fill).inner_margin(0.0);
         let central = egui::CentralPanel::default().frame(background).show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .auto_shrink(false)
@@ -458,27 +467,6 @@ impl eframe::App for App {
 fn apply_window_level(ctx: &egui::Context, on_top: bool) {
     let level = if on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
     ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
-}
-
-/// Whether the game is connected (the dot: green or red, nothing in between) and the words
-/// beside it, which carry the detail.
-fn status_text(snap: &Snapshot) -> (bool, String) {
-    match &snap.link {
-        Link::Starting => (false, "Starting…".into()),
-        Link::Waiting => (false, "Waiting for Silksong".into()),
-        Link::Attaching => (false, "Silksong found, connecting…".into()),
-        Link::Attached if snap.caught.is_none() => (true, "Connected - no save loaded".into()),
-        Link::Attached => (true, format!("Connected  {}", snap.scene)),
-        Link::Unmapped => (
-            true,
-            format!(
-                "Connected  {}  - this build cannot read catches yet; click fish to mark them",
-                snap.scene
-            ),
-        ),
-        Link::Demo => (true, format!("Demo  {}", snap.scene)),
-        Link::Failed(why) => (false, why.clone()),
-    }
 }
 
 /// One fish's cell: the state colour, then its picture, or its name when there is no picture.

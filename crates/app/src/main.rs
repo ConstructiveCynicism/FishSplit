@@ -8,6 +8,7 @@ mod config;
 mod fonts;
 mod hotkeys;
 mod icons;
+mod logfile;
 mod source;
 mod state;
 mod ui;
@@ -71,9 +72,12 @@ fn main() -> ExitCode {
         }
     }
 
+    logfile::init();
+    logfile::write(&format!("Silksong Fish Tally {VERSION}"));
     match ui::run(source) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
+            logfile::write(&e);
             eprintln!("{e}");
             ExitCode::FAILURE
         }

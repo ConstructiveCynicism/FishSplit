@@ -1,9 +1,6 @@
 //! What the reader has reported, shared between the reader's thread and the window.
 
-use std::{
-    collections::VecDeque,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 use fish_data::{
     FISH_COUNT,
@@ -12,8 +9,6 @@ use fish_data::{
         STATUS_UNMAPPED, STATUS_WAITING, decode_caught, hello_matches,
     },
 };
-
-const LOG_LINES: usize = 200;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Link {
@@ -40,25 +35,22 @@ pub struct Tracker {
     pub scene: String,
     /// Times each fish has been caught, when the reader can tell.
     pub caught: Option<[u32; FISH_COUNT]>,
-    pub log: VecDeque<String>,
 }
 
 pub type Shared = Arc<Mutex<Tracker>>;
 
 impl Tracker {
     pub fn new() -> Self {
-        Self { link: Link::Starting, scene: String::new(), caught: None, log: VecDeque::new() }
+        Self { link: Link::Starting, scene: String::new(), caught: None }
     }
 
     pub fn shared() -> Shared {
         Arc::new(Mutex::new(Self::new()))
     }
 
+    /// Everything worth a line goes to the log file; the window shows none of it.
     pub fn log(&mut self, line: impl Into<String>) {
-        if self.log.len() == LOG_LINES {
-            self.log.pop_front();
-        }
-        self.log.push_back(line.into());
+        crate::logfile::write(&line.into());
     }
 
     pub fn fail(&mut self, why: impl Into<String>) {

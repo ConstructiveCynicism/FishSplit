@@ -5,7 +5,8 @@
 - groups are the game's 76 pool groups, as datamined by the HKSR community
 - cell size, cells per row, gap and every colour (cells, window background, counter and heading text) are settings
 - the tally's text can use any font installed on your system, with its own sizes for fish names, counter and headings
-- one status dot: green when the game is connected, red when it is not
+- a dot in the top left: green when the game is connected, red when it is not; the room name beside it is optional and there is no other status text
+- what the tool is doing is written to a log file beside the settings (the previous run's is kept as `.old.log`)
 - fish pictures are built in as they are added, and any can be replaced from an `icons` folder; a fish without one shows its name
 - global hotkeys (work while the game has focus) for all/groups, next/previous group, hide caught, and one per group
 - attaches to Silksong on Windows, Linux and macOS

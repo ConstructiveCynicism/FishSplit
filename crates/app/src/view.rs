@@ -48,7 +48,12 @@ pub struct ViewConfig {
     pub hide_caught: bool,
     /// A heading per group, each group starting its own row. Off gives one unbroken grid.
     pub show_headers: bool,
+    /// The strip along the top: the connection dot, the room and the counts.
     pub show_status: bool,
+    /// The name of the room Hornet is in, beside the dot.
+    pub show_room: bool,
+    /// AVAILABLE / CAUGHT / TOTAL.
+    pub show_counter: bool,
     pub always_on_top: bool,
     /// Side of a fish's square cell, in points.
     pub cell_size: f32,
@@ -124,6 +129,8 @@ impl Default for ViewConfig {
             hide_caught: false,
             show_headers: false,
             show_status: true,
+            show_room: true,
+            show_counter: true,
             always_on_top: false,
             cell_size: 56.0,
             columns: 0,

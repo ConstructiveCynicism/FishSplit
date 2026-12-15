@@ -12,7 +12,7 @@ Private message ConstructiveCynicism at any point of contact:
 
 ## What the tool touches
 
-It reads the memory of the running Silksong process and nothing else: it never writes to the game, and the reading code runs inside LiveSplit's WebAssembly sandbox, which can only read process memory and report strings back. It makes no network connections. It writes one file, its own `config.toml`.
+It reads the memory of the running Silksong process and nothing else: it never writes to the game, and the reading code runs inside LiveSplit's WebAssembly sandbox, which can only read process memory and report strings back. It makes no network connections. It writes two files, its own `config.toml` and a log beside it.
 
 ## Verifying a Download
 

@@ -8,7 +8,6 @@ A stream-friendly window of the 60 fish in Hollow Knight: Silksong's journal, fo
 - One square cell per fish, in journal order. The cell's colour is its state: not caught, caught, or **not caught and catchable in the room you are standing in**.
 - `AVAILABLE` (fish you still need that this room can give), `CAUGHT` (fish this room can give that you already have) and `TOTAL` (everything caught so far, out of 60).
 - All 60, the fish of the room you are in, only the groups you tick, or one group at a time. Groups are the game's own pool groups ("Greymoor Low", "Bay Kelp Deep"): pools that share a table of fish.
-- Hover a fish for its code name, hint, best pool, chance per cast and rooms.
 
 ## Customising
 The window is always exactly the size of its cells: set cells per row for a fixed shape, or leave it on fit-to-window and drag the window to the width you want - it snaps to a whole number of cells.

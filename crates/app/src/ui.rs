@@ -11,7 +11,7 @@ use std::{
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Layout, Rect, RichText, Sense, Ui, Vec2,
 };
-use fish_data::{FISH, FISH_COUNT, Fish, GROUPS, Rod, fish_in_group};
+use fish_data::{FISH, FISH_COUNT, Fish, GROUPS, fish_in_group};
 use livesplit_hotkey::Hotkey;
 
 use crate::{
@@ -243,8 +243,7 @@ impl App {
                 RichText::new(format!("{}  {caught}/{total}", GROUPS[group].name))
                     .font(FontId::new(self.config.view.text.heading_size, fonts::family()))
                     .color(self.config.view.colors.heading_text.color()),
-            )
-            .on_hover_text(GROUPS[group].scenes.join(", "));
+            );
             width = width.max(self.cells(ui, snap, &fish));
         }
         width
@@ -322,7 +321,7 @@ impl App {
             if ui.is_rect_visible(rect) {
                 paint_cell(ui, rect, &FISH[i], self.icons.get(i), fill, count, name_size);
             }
-            if response.on_hover_text(describe(&FISH[i])).clicked() && snap.caught.is_none() {
+            if response.clicked() && snap.caught.is_none() {
                 self.marks[i] = !self.marks[i];
             }
         }
@@ -628,24 +627,6 @@ fn paint_cell(
             fill.text(),
         );
     }
-}
-
-fn describe(fish: &Fish) -> String {
-    let rod = match fish.rod {
-        Rod::Any => "",
-        Rod::Lifeblood => "\nNeeds the Lifeblood lure",
-        Rod::Lava => "\nLava pools",
-        Rod::SomewhatLava => "\nLava pools, and a few others",
-    };
-    format!(
-        "{} ({})\n{}\nBest: {} - {:.0}% per cast\n{}{rod}",
-        fish.name,
-        fish.id,
-        fish.hint,
-        fish.best_pool,
-        fish.best_chance * 100.0,
-        fish.best_scenes.join(", "),
-    )
 }
 
 /// A text field for a hotkey. `slot` changes only when the text is empty or a valid hotkey; the

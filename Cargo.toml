@@ -17,10 +17,10 @@ repository = "https://github.com/ConstructiveCynicism/Silksong-FishTally"
 [workspace.dependencies]
 fish-data = { path = "crates/fish-data" }
 
-# Small, and the reader is a wasm module that is embedded in the exe.
+# Thin LTO and parallel codegen: full LTO with one codegen unit took a Windows runner over
+# 20 minutes for a window that draws 60 squares, and bought nothing a runner could notice.
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
 strip = true
 
 [profile.release.package.fishtally-reader]

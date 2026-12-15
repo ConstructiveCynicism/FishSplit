@@ -24,7 +24,9 @@ eframe = { version = "0.38", default-features = false, features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
-# Fish icons are PNGs read from a folder at start.
+# Finds the fonts installed on the system (pure Rust; no fontconfig needed).
+fontdb = "0.24"
+# Fish icons are PNGs.
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 # The runtime LiveSplit runs auto splitters in, and its global hotkey hook. Neither is published

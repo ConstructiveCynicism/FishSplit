@@ -11,7 +11,7 @@ A stream-friendly window of the 60 fish in Hollow Knight: Silksong's journal, fo
 - Hover a fish for its code name, hint, best pool, chance per cast and rooms.
 
 ## Customising
-`Settings` (or right-click the window) has cell size, cells per row, gap, every colour including the window background (pick a flat colour to key out in OBS), group headings, hide-once-caught, and always-on-top. Everything is saved to `config.toml`; its path is shown under `About and log`.
+`Settings` (or right-click the window) has cell size, cells per row, gap, every colour (cells, counter text, headings, and the window background - pick a flat colour to key out in OBS), the font (any font installed on your system) and text sizes, group headings, hide-once-caught, and always-on-top. The dot in the status bar is green while the game is connected and red while it is not. Everything is saved to `config.toml`; its path is shown under `About and log`.
 
 ### Fish pictures
 Pictures are built in (`assets/icons`); a fish that has none yet shows its name. To use your own, put a PNG named after the fish (`Spindlefin.png`, or the code name `Spindle.png`) in the `icons` folder shown in Settings and restart.

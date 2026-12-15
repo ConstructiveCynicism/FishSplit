@@ -18,6 +18,7 @@ use crate::{
     Source, VERSION,
     color::Rgb,
     config::{self, Config},
+    fonts,
     hotkeys::Bindings,
     icons::{self, Icons},
     source::{self, Notify},
@@ -25,10 +26,8 @@ use crate::{
     view::{Action, Mode},
 };
 
-const STATUS_GREY: Color32 = Color32::GRAY;
-const STATUS_AMBER: Color32 = Color32::from_rgb(255, 190, 60);
-const STATUS_GREEN: Color32 = Color32::from_rgb(80, 200, 120);
-const HEADER_TEXT: Color32 = Color32::from_rgb(214, 218, 226);
+const CONNECTED: Color32 = Color32::from_rgb(60, 200, 100);
+const DISCONNECTED: Color32 = Color32::from_rgb(225, 60, 60);
 
 pub fn run(source: Source) -> Result<(), String> {
     let (config, warning) = config::load();
@@ -64,6 +63,11 @@ struct App {
     actions_rx: Receiver<Action>,
     bindings: Bindings,
     icons: Icons,
+    /// The installed fonts, once something has needed the list.
+    system_fonts: Option<fonts::System>,
+    font_filter: String,
+    /// Why the chosen font is not in use, if it is not.
+    font_problem: Option<String>,
     /// Fish marked by clicking. Only used while the reader has no catches to report.
     marks: [bool; FISH_COUNT],
     settings_open: bool,
@@ -93,6 +97,8 @@ impl App {
 
         ctx.set_visuals(egui::Visuals::dark());
         let icons = Icons::load(ctx, |line| shared.lock().unwrap().log(line));
+        let mut system_fonts = None;
+        let font_problem = fonts::apply(ctx, &config.view.text.font, &mut system_fonts).err();
 
         Self {
             saved: config.clone(),
@@ -103,6 +109,9 @@ impl App {
             actions_rx,
             bindings,
             icons,
+            system_fonts,
+            font_filter: String::new(),
+            font_problem,
             marks: [false; FISH_COUNT],
             settings_open: false,
             hotkey_text: BTreeMap::new(),
@@ -137,6 +146,10 @@ impl App {
         if self.config.hotkeys != self.saved.hotkeys {
             self.bindings.rebind(&self.config.hotkeys, &self.actions_tx, &self.notify);
         }
+        if self.config.view.text.font != self.saved.view.text.font {
+            let font = &self.config.view.text.font;
+            self.font_problem = fonts::apply(ctx, font, &mut self.system_fonts).err();
+        }
         if self.config.view.always_on_top != self.saved.view.always_on_top {
             apply_window_level(ctx, self.config.view.always_on_top);
         }
@@ -148,9 +161,10 @@ impl App {
 
     fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) {
         ui.horizontal(|ui| {
-            let (color, text) = status_text(snap);
+            let (connected, text) = status_text(snap);
+            let color = if connected { CONNECTED } else { DISCONNECTED };
             let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-            ui.painter().circle_filled(dot.center(), 4.0, color);
+            ui.painter().circle_filled(dot.center(), 5.0, color);
             ui.label(text);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.small_button("Settings").clicked() {
@@ -161,12 +175,16 @@ impl App {
                 let available = (0..FISH_COUNT)
                     .filter(|&i| self.count(snap, i) == 0 && FISH[i].in_scene(&snap.scene))
                     .count();
-                ui.label(
-                    RichText::new(format!(
-                        "AVAILABLE: {available}   CAUGHT: {caught}   TOTAL: {FISH_COUNT}"
-                    ))
-                    .strong(),
-                );
+                // Laid out right to left, so the last count comes first.
+                let (colors, text) = (&self.config.view.colors, &self.config.view.text);
+                let font = FontId::new(text.counter_size, fonts::family());
+                for (label, color) in [
+                    (format!("TOTAL: {FISH_COUNT}"), colors.total_text),
+                    (format!("CAUGHT: {caught}"), colors.caught_text),
+                    (format!("AVAILABLE: {available}"), colors.available_text),
+                ] {
+                    ui.label(RichText::new(label).font(font.clone()).color(color.color()));
+                }
             });
         });
     }
@@ -198,8 +216,8 @@ impl App {
             ui.add_space(4.0);
             ui.label(
                 RichText::new(format!("{}  {caught}/{total}", GROUPS[group].name))
-                    .color(HEADER_TEXT)
-                    .strong(),
+                    .font(FontId::new(self.config.view.text.heading_size, fonts::family()))
+                    .color(self.config.view.colors.heading_text.color()),
             )
             .on_hover_text(GROUPS[group].scenes.join(", "));
             self.cells(ui, snap, &fish);
@@ -213,6 +231,7 @@ impl App {
         }
         let view = &self.config.view;
         let (cell, gap, colors) = (view.cell_size, view.gap, view.colors.clone());
+        let name_size = view.text.name_size;
         let pitch = cell + gap;
         let columns = match view.columns {
             0 => (((ui.available_width() + gap) / pitch).floor() as usize).max(1),
@@ -236,7 +255,7 @@ impl App {
                 colors.needed
             };
             if ui.is_rect_visible(rect) {
-                paint_cell(ui, rect, &FISH[i], self.icons.get(i), fill, count);
+                paint_cell(ui, rect, &FISH[i], self.icons.get(i), fill, count, name_size);
             }
             if response.on_hover_text(describe(&FISH[i])).clicked() && snap.caught.is_none() {
                 self.marks[i] = !self.marks[i];
@@ -279,12 +298,49 @@ impl App {
                 ("Not caught", &mut view.colors.needed),
                 ("Caught", &mut view.colors.caught),
                 ("Can be caught in this room", &mut view.colors.here),
+                ("AVAILABLE text", &mut view.colors.available_text),
+                ("CAUGHT text", &mut view.colors.caught_text),
+                ("TOTAL text", &mut view.colors.total_text),
+                ("Group heading text", &mut view.colors.heading_text),
             ] {
                 ui.label(label);
                 ui.color_edit_button_srgb(&mut color.0);
                 ui.end_row();
             }
         });
+
+        ui.separator();
+        ui.label(RichText::new("Text").strong());
+        let text = &mut view.text;
+        ui.horizontal(|ui| {
+            ui.label("Font");
+            let shown = if text.font.is_empty() { "Built-in" } else { text.font.as_str() };
+            egui::ComboBox::from_id_salt("font").selected_text(shown).width(220.0).show_ui(
+                ui,
+                |ui| {
+                    // Scanned the first time the list is opened.
+                    let system = self.system_fonts.get_or_insert_with(fonts::System::load);
+                    ui.add(egui::TextEdit::singleline(&mut self.font_filter).hint_text("Search"));
+                    ui.selectable_value(&mut text.font, String::new(), "Built-in");
+                    let filter = self.font_filter.to_lowercase();
+                    for family in &system.families {
+                        if family.to_lowercase().contains(&filter) {
+                            ui.selectable_value(&mut text.font, family.clone(), family);
+                        }
+                    }
+                },
+            );
+        });
+        if let Some(problem) = &self.font_problem {
+            ui.colored_label(Color32::LIGHT_RED, problem);
+        }
+        ui.add(
+            egui::Slider::new(&mut text.name_size, 0.0..=40.0)
+                .text("Fish name size (0 = fit cell)"),
+        );
+        ui.add(egui::Slider::new(&mut text.counter_size, 8.0..=48.0).text("Counter size"));
+        ui.add(egui::Slider::new(&mut text.heading_size, 8.0..=48.0).text("Heading size"));
+
         ui.label(format!(
             "{} of {FISH_COUNT} fish have a picture. To use your own, put <fish name>.png in:",
             self.icons.loaded
@@ -404,23 +460,24 @@ fn apply_window_level(ctx: &egui::Context, on_top: bool) {
     ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
 }
 
-fn status_text(snap: &Snapshot) -> (Color32, String) {
-    let (grey, amber, green, red) = (STATUS_GREY, STATUS_AMBER, STATUS_GREEN, Color32::LIGHT_RED);
+/// Whether the game is connected (the dot: green or red, nothing in between) and the words
+/// beside it, which carry the detail.
+fn status_text(snap: &Snapshot) -> (bool, String) {
     match &snap.link {
-        Link::Starting => (grey, "Starting…".into()),
-        Link::Waiting => (grey, "Waiting for Silksong".into()),
-        Link::Attaching => (amber, "Silksong found, attaching…".into()),
-        Link::Attached if snap.caught.is_none() => (amber, "Attached - no save loaded".into()),
-        Link::Attached => (green, format!("Live  {}", snap.scene)),
+        Link::Starting => (false, "Starting…".into()),
+        Link::Waiting => (false, "Waiting for Silksong".into()),
+        Link::Attaching => (false, "Silksong found, connecting…".into()),
+        Link::Attached if snap.caught.is_none() => (true, "Connected - no save loaded".into()),
+        Link::Attached => (true, format!("Connected  {}", snap.scene)),
         Link::Unmapped => (
-            amber,
+            true,
             format!(
-                "Attached  {}  - this build cannot read catches yet; click fish to mark them",
+                "Connected  {}  - this build cannot read catches yet; click fish to mark them",
                 snap.scene
             ),
         ),
-        Link::Demo => (amber, format!("Demo  {}", snap.scene)),
-        Link::Failed(why) => (red, why.clone()),
+        Link::Demo => (true, format!("Demo  {}", snap.scene)),
+        Link::Failed(why) => (false, why.clone()),
     }
 }
 
@@ -432,6 +489,7 @@ fn paint_cell(
     icon: Option<&egui::TextureHandle>,
     fill: Rgb,
     count: u32,
+    name_size: f32,
 ) {
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     painter.rect_filled(rect, CornerRadius::ZERO, fill.color());
@@ -444,7 +502,8 @@ fn paint_cell(
             painter.image(icon.id(), fitted, uv, Color32::WHITE);
         }
         None => {
-            let font = FontId::proportional((rect.width() / 5.0).clamp(8.0, 14.0));
+            let auto = (rect.width() / 5.0).clamp(8.0, 14.0);
+            let font = FontId::new(if name_size > 0.0 { name_size } else { auto }, fonts::family());
             let mut job = egui::text::LayoutJob::simple(
                 fish.name.to_owned(),
                 font,
@@ -463,7 +522,7 @@ fn paint_cell(
             rect.right_bottom() - Vec2::splat(2.0),
             Align2::RIGHT_BOTTOM,
             format!("x{count}"),
-            FontId::proportional(10.0),
+            FontId::new(10.0, fonts::family()),
             fill.text(),
         );
     }

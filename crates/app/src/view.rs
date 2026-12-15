@@ -57,6 +57,7 @@ pub struct ViewConfig {
     /// Space between cells.
     pub gap: f32,
     pub colors: Colors,
+    pub text: Text,
     /// The grouped mode [`Action::ToggleAll`] goes back to.
     #[serde(skip)]
     back: Mode,
@@ -73,6 +74,11 @@ pub struct Colors {
     pub caught: Rgb,
     /// Not caught yet, and catchable in the room Hornet is standing in.
     pub here: Rgb,
+    /// The three counts in the status bar.
+    pub available_text: Rgb,
+    pub caught_text: Rgb,
+    pub total_text: Rgb,
+    pub heading_text: Rgb,
 }
 
 impl Default for Colors {
@@ -82,7 +88,30 @@ impl Default for Colors {
             needed: Rgb([0x00, 0x00, 0x00]),
             caught: Rgb([0xf2, 0xb5, 0x30]),
             here: Rgb([0x2f, 0x8f, 0xd8]),
+            available_text: Rgb([0x6c, 0xb8, 0xf0]),
+            caught_text: Rgb([0xf2, 0xb5, 0x30]),
+            total_text: Rgb([0xd6, 0xda, 0xe2]),
+            heading_text: Rgb([0xd6, 0xda, 0xe2]),
         }
+    }
+}
+
+/// The tally's own text. Fish names are coloured automatically, black or white, to read on
+/// their cell.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Text {
+    /// Family name of an installed font; empty for the built-in one.
+    pub font: String,
+    /// Size of a fish's name in its cell; 0 scales it with the cell.
+    pub name_size: f32,
+    pub counter_size: f32,
+    pub heading_size: f32,
+}
+
+impl Default for Text {
+    fn default() -> Self {
+        Self { font: String::new(), name_size: 0.0, counter_size: 14.0, heading_size: 14.0 }
     }
 }
 
@@ -100,6 +129,7 @@ impl Default for ViewConfig {
             columns: 0,
             gap: 0.0,
             colors: Colors::default(),
+            text: Text::default(),
             back: Mode::Selected,
         }
     }

@@ -5,6 +5,7 @@
 
 mod color;
 mod config;
+mod fonts;
 mod hotkeys;
 mod icons;
 mod source;

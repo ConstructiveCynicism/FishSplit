@@ -84,7 +84,10 @@ jobs:
 
     - uses: Swatinem/rust-cache@v2
       with:
-        key: ${{ matrix.platform }}
+        # The cache is only written when its key misses, and the key does not see
+        # [profile.release]. Bump the number when the release profile changes, or every run
+        # restores output built the old way and recompiles everything.
+        key: ${{ matrix.platform }}-2
 
     - name: Work out the build's version
       id: version

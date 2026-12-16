@@ -64,6 +64,13 @@ fn direct3d_only(options: &mut eframe::NativeOptions) {
     use eframe::egui_wgpu::{WgpuSetup, wgpu};
     if let WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
         setup.instance_descriptor.backends = wgpu::Backends::DX12.with_env();
+        // The default sets memory aside in large blocks for speed; this draws 60 pictures.
+        let describe = setup.device_descriptor.clone();
+        setup.device_descriptor = Arc::new(move |adapter| {
+            let mut device = describe(adapter);
+            device.memory_hints = wgpu::MemoryHints::MemoryUsage;
+            device
+        });
     }
 }
 

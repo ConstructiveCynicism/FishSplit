@@ -18,7 +18,6 @@ fish-data.workspace = true
 directories = "6"
 eframe = { version = "0.38", default-features = false, features = [
     "default_fonts",
-    "glow",
     "wayland",
     "x11",
 ] }
@@ -33,3 +32,11 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # to crates.io at this version; both come from one pinned livesplit-core commit.
 livesplit-auto-splitting = { git = "https://github.com/LiveSplit/livesplit-core", rev = "77f3a1d668c2a96a914a5bf392dd4de60df2853f" }
 livesplit-hotkey = { git = "https://github.com/LiveSplit/livesplit-core", rev = "77f3a1d668c2a96a914a5bf392dd4de60df2853f" }
+
+# The renderer differs by platform: OpenGL takes around ten seconds to start on some Windows
+# machines, where Direct3D 12 (through wgpu) is immediate. See `direct3d_only` in ui.rs.
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu"] }
+
+[target.'cfg(not(windows))'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow"] }

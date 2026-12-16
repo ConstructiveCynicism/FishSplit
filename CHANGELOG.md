@@ -1,4 +1,6 @@
 ### unreleased
+- Windows: the window opens at once; it could take ten seconds or more to appear
+- right-clicking anywhere in the window opens Settings (it did nothing over the fish), and so does clicking the status dot
 - catches are read from the game: a fish counts as caught while you carry one or once it has been handed in at the catch board, the same rule the game uses; checked against Silksong 1.1.33404 on Windows
 - every fish has its picture, the game's own drawing from the catch board
 - the log file names each fish as it is caught, and lists what the save has whenever one is loaded

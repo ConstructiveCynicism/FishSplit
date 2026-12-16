@@ -25,3 +25,8 @@ strip = true
 
 [profile.release.package.fishtally-reader]
 opt-level = "s"
+
+# The app compiles the reader's wasm when it starts. With an unoptimized compiler (wasmtime's
+# cranelift) that takes about ten seconds, so debug builds optimize their dependencies.
+[profile.dev.package."*"]
+opt-level = 2

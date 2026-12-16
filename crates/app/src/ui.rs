@@ -36,13 +36,16 @@ const DISCONNECTED: Color32 = Color32::from_rgb(225, 60, 60);
 
 pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
     let (config, warning) = config::load();
-    let options = eframe::NativeOptions {
+    #[cfg_attr(not(windows), expect(unused_mut))]
+    let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Silksong Fish Tally")
             .with_inner_size([780.0, 600.0])
             .with_min_inner_size([16.0, 16.0]),
         ..Default::default()
     };
+    #[cfg(windows)]
+    direct3d_only(&mut options);
     eframe::run_native(
         "Silksong Fish Tally",
         options,
@@ -51,6 +54,17 @@ pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
         }),
     )
     .map_err(|e| format!("opening the window: {e}"))
+}
+
+/// Left to itself the renderer also asks Vulkan and OpenGL what they offer before it picks, and
+/// on Windows that can take many seconds (measured: OpenGL 11 s, Vulkan 5 s, Direct3D 12 under
+/// one, on a Radeon RX 9070 XT with the game running). `WGPU_BACKEND` still overrides this.
+#[cfg(windows)]
+fn direct3d_only(options: &mut eframe::NativeOptions) {
+    use eframe::egui_wgpu::{WgpuSetup, wgpu};
+    if let WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        setup.instance_descriptor.backends = wgpu::Backends::DX12.with_env();
+    }
 }
 
 /// What the window draws from, copied out so the lock is not held while painting.
@@ -106,7 +120,6 @@ impl App {
             Source::Game(wasm) => source::spawn_reader(wasm, shared.clone(), notify.clone()),
             Source::Demo => source::spawn_demo(shared.clone(), notify.clone()),
         }
-
         let (actions_tx, actions_rx) = mpsc::channel();
         let mut bindings = Bindings::new();
         bindings.rebind(&config.hotkeys, &actions_tx, &notify);
@@ -179,22 +192,24 @@ impl App {
     }
 
     /// The strip along the top: a dot (green = game connected, red = not), the room, and the
-    /// counts. No status wording - what is going on is in the log file.
-    fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) {
+    /// counts. No status wording - what is going on is in the log file. Returns whether the dot
+    /// was clicked, which opens Settings.
+    fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) -> bool {
         let (view, colors, text) =
             (&self.config.view, &self.config.view.colors, &self.config.view.text);
         let font = FontId::new(text.counter_size, fonts::family());
         ui.horizontal(|ui| {
             let connected = matches!(snap.link, Link::Attached | Link::Unmapped | Link::Demo);
-            let (dot, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
+            let (dot, response) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::click());
             let color = if connected { CONNECTED } else { DISCONNECTED };
             ui.painter().circle_filled(dot.center(), 5.0, color);
+            let clicked = response.clicked();
             if view.show_room {
                 let room = RichText::new(&snap.scene).font(font.clone());
                 ui.label(room.color(colors.total_text.color()));
             }
             if !view.show_counter {
-                return;
+                return clicked;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // AVAILABLE and CAUGHT are about the room Hornet is in: of the fish its pools
@@ -214,7 +229,9 @@ impl App {
                     ui.label(RichText::new(label).font(font.clone()).color(color.color()));
                 }
             });
-        });
+            clicked
+        })
+        .inner
     }
 
     /// The visible fish: one unbroken grid, or a headed grid per group. Returns the width of
@@ -499,17 +516,17 @@ impl eframe::App for App {
                 .show_separator_line(false)
                 .show(ui, |ui| self.status_bar(ui, &snap));
             strip_height = panel.response.rect.height();
+            self.settings_open |= panel.inner;
         }
         let background = egui::Frame::central_panel(ui.style()).fill(fill).inner_margin(0.0);
         let central = egui::CentralPanel::default().frame(background).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.fish_grid(ui, &snap))
         });
-        central.response.context_menu(|ui| {
-            if ui.button("Settings").clicked() {
-                self.settings_open = true;
-                ui.close();
-            }
-        });
+        // Read from the window's input, not a response: the cells take every click over the
+        // grid, so a context menu on the panel behind them never opened.
+        if ui.input(|i| i.pointer.secondary_clicked()) {
+            self.settings_open = true;
+        }
         let grid = central.inner;
         self.fit.update(&ctx, Vec2::new(grid.inner, strip_height + grid.content_size.y));
 

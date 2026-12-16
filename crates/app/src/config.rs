@@ -34,6 +34,8 @@ pub struct Hotkeys {
     pub toggle_hide_caught: Option<Hotkey>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clear_marks: Option<Hotkey>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reset_casts: Option<Hotkey>,
     /// Group id -> hotkey that ticks/unticks the group.
     pub groups: BTreeMap<String, Hotkey>,
 }
@@ -48,6 +50,7 @@ impl Hotkeys {
             (self.prev_group, Action::PrevGroup),
             (self.toggle_hide_caught, Action::ToggleHideCaught),
             (self.clear_marks, Action::ClearMarks),
+            (self.reset_casts, Action::ResetCasts),
         ];
         let groups = self.groups.iter().filter_map(|(id, key)| {
             let group = GROUPS.iter().position(|g| g.id == id)?;

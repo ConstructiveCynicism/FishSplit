@@ -38,6 +38,7 @@ async fn main() {
         report.status(STATUS_WAITING);
         report.scene("");
         report.caught(None);
+        report.casting(None);
 
         let process = game::wait_attach_process().await;
         report.status(STATUS_ATTACHING);
@@ -51,6 +52,7 @@ async fn main() {
                     let caught = fish.read(&game, &scene);
                     report.status(if fish::MAPPED { STATUS_ATTACHED } else { STATUS_UNMAPPED });
                     report.caught(caught.as_ref());
+                    report.casting(game.casting());
                     next_tick().await;
                 }
             })

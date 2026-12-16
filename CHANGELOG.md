@@ -1,4 +1,6 @@
 ### unreleased
+- optional CASTS counter in the top strip: goes up by one each time you throw the line; turn it on in Settings, and reset it there or with a hotkey
+- Settings has switches for the room name and the AVAILABLE / CAUGHT / TOTAL counts
 - Windows: the window opens at once; it could take ten seconds or more to appear
 - right-clicking anywhere in the window opens Settings (it did nothing over the fish), and so does clicking the status dot
 - catches are read from the game: a fish counts as caught while you carry one or once it has been handed in at the catch board, the same rule the game uses; checked against Silksong 1.1.33404 on Windows

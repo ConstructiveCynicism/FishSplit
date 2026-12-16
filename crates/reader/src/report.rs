@@ -5,18 +5,19 @@ use alloc::string::String;
 
 use fish_data::{
     FISH_COUNT,
-    protocol::{KEY_CAUGHT, KEY_SCENE, KEY_STATUS, encode_caught},
+    protocol::{KEY_CASTING, KEY_CAUGHT, KEY_SCENE, KEY_STATUS, encode_caught},
 };
 
 pub struct Report {
     status: Option<&'static str>,
     scene: Option<String>,
     caught: Option<Option<[u32; FISH_COUNT]>>,
+    casting: Option<Option<bool>>,
 }
 
 impl Report {
     pub fn new() -> Self {
-        Self { status: None, scene: None, caught: None }
+        Self { status: None, scene: None, caught: None, casting: None }
     }
 
     pub fn status(&mut self, status: &'static str) {
@@ -38,6 +39,18 @@ impl Report {
             self.caught = Some(caught.copied());
             let value = caught.map(encode_caught).unwrap_or_default();
             asr::timer::set_variable(KEY_CAUGHT, &value);
+        }
+    }
+
+    pub fn casting(&mut self, casting: Option<bool>) {
+        if self.casting != Some(casting) {
+            self.casting = Some(casting);
+            let value = match casting {
+                Some(true) => "1",
+                Some(false) => "0",
+                None => "",
+            };
+            asr::timer::set_variable(KEY_CASTING, value);
         }
     }
 }

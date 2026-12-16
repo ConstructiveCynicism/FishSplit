@@ -33,6 +33,7 @@ pub struct Game<'a> {
     pub module: Module,
     pub image: Image,
     scene_name: UnityPointer<2>,
+    line_out: UnityPointer<4>,
 }
 
 impl<'a> Game<'a> {
@@ -46,6 +47,11 @@ impl<'a> Game<'a> {
             module,
             image,
             scene_name: UnityPointer::new("GameManager", 0, &["_instance", "sceneName"]),
+            line_out: UnityPointer::new(
+                "GameManager",
+                0,
+                &["_instance", "<hero_ctrl>k__BackingField", "cState", "lineCasterActive"],
+            ),
         }
     }
 
@@ -54,5 +60,13 @@ impl<'a> Game<'a> {
         let at = self.scene_name.deref_offsets(self.process, &self.module, &self.image).ok()?;
         let name = self.module.read_string::<MAX_SCENE_NAME>(self.process, at).ok()?;
         String::from_utf16(name.as_slice()).ok()
+    }
+
+    /// `HeroController.cState.lineCasterActive`: true from the throw of a cast until the line is
+    /// back in, false in between (watched on Silksong 1.1.33404: it drops for about a second
+    /// between two casts made back to back). `None` before there is a hero.
+    pub fn casting(&self) -> Option<bool> {
+        let flag: u8 = self.line_out.deref(self.process, &self.module, &self.image).ok()?;
+        Some(flag != 0)
     }
 }

@@ -34,6 +34,8 @@ pub enum Action {
     ToggleHideCaught,
     /// Forget the marks made by clicking tiles.
     ClearMarks,
+    /// Put the cast counter back to zero.
+    ResetCasts,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -54,6 +56,8 @@ pub struct ViewConfig {
     pub show_room: bool,
     /// AVAILABLE / CAUGHT / TOTAL.
     pub show_counter: bool,
+    /// CASTS: how many times the line has been thrown since the count was last reset.
+    pub show_casts: bool,
     pub always_on_top: bool,
     /// Side of a fish's square cell, in points.
     pub cell_size: f32,
@@ -84,6 +88,7 @@ pub struct Colors {
     pub available_text: Rgb,
     pub caught_text: Rgb,
     pub total_text: Rgb,
+    pub casts_text: Rgb,
     pub heading_text: Rgb,
 }
 
@@ -97,6 +102,7 @@ impl Default for Colors {
             available_text: Rgb([0x6c, 0xb8, 0xf0]),
             caught_text: Rgb([0xf2, 0xb5, 0x30]),
             total_text: Rgb([0xd6, 0xda, 0xe2]),
+            casts_text: Rgb([0x9a, 0xd9, 0x8c]),
             heading_text: Rgb([0xd6, 0xda, 0xe2]),
         }
     }
@@ -132,6 +138,7 @@ impl Default for ViewConfig {
             show_status: true,
             show_room: true,
             show_counter: true,
+            show_casts: false,
             always_on_top: false,
             cell_size: 56.0,
             columns: 0,
@@ -178,7 +185,8 @@ impl ViewConfig {
         fish.into_iter().collect()
     }
 
-    /// [`Action::ClearMarks`] is not a view change and is left to the caller.
+    /// [`Action::ClearMarks`] and [`Action::ResetCasts`] are not view changes and are left to
+    /// the caller.
     pub fn apply(&mut self, action: Action) {
         match action {
             Action::ToggleAll => {
@@ -195,7 +203,7 @@ impl ViewConfig {
                 self.set_mode(Mode::Selected);
             }
             Action::ToggleHideCaught => self.hide_caught = !self.hide_caught,
-            Action::ClearMarks => {}
+            Action::ClearMarks | Action::ResetCasts => {}
         }
     }
 

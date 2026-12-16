@@ -72,6 +72,7 @@ struct Snapshot {
     link: Link,
     scene: String,
     caught: Option<[u32; FISH_COUNT]>,
+    casts: u32,
 }
 
 struct App {
@@ -152,12 +153,13 @@ impl App {
 
     fn snapshot(&self) -> Snapshot {
         let t = self.shared.lock().unwrap();
-        Snapshot { link: t.link.clone(), scene: t.scene.clone(), caught: t.caught }
+        Snapshot { link: t.link.clone(), scene: t.scene.clone(), caught: t.caught, casts: t.casts }
     }
 
     fn act(&mut self, action: Action) {
         match action {
             Action::ClearMarks => self.marks = [false; FISH_COUNT],
+            Action::ResetCasts => self.shared.lock().unwrap().casts = 0,
             other => self.config.view.apply(other),
         }
     }
@@ -208,9 +210,6 @@ impl App {
                 let room = RichText::new(&snap.scene).font(font.clone());
                 ui.label(room.color(colors.total_text.color()));
             }
-            if !view.show_counter {
-                return clicked;
-            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // AVAILABLE and CAUGHT are about the room Hornet is in: of the fish its pools
                 // can give, how many are still needed and how many are already caught.
@@ -221,11 +220,18 @@ impl App {
                 let caught = (0..FISH_COUNT).filter(here).filter(is_caught).count();
                 let total = (0..FISH_COUNT).filter(is_caught).count();
                 // Laid out right to left, so the last count comes first.
-                for (label, color) in [
-                    (format!("TOTAL: {total}/{FISH_COUNT}"), colors.total_text),
-                    (format!("CAUGHT: {caught}"), colors.caught_text),
-                    (format!("AVAILABLE: {available}"), colors.available_text),
-                ] {
+                let mut counts = Vec::new();
+                if view.show_counter {
+                    counts.extend([
+                        (format!("TOTAL: {total}/{FISH_COUNT}"), colors.total_text),
+                        (format!("CAUGHT: {caught}"), colors.caught_text),
+                        (format!("AVAILABLE: {available}"), colors.available_text),
+                    ]);
+                }
+                if view.show_casts {
+                    counts.push((format!("CASTS: {}", snap.casts), colors.casts_text));
+                }
+                for (label, color) in counts {
                     ui.label(RichText::new(label).font(font.clone()).color(color.color()));
                 }
             });
@@ -365,6 +371,16 @@ impl App {
             &mut view.show_status,
             "Status bar (right-click the window for settings when hidden)",
         );
+        ui.add_enabled_ui(view.show_status, |ui| {
+            ui.checkbox(&mut view.show_room, "Room name");
+            ui.checkbox(&mut view.show_counter, "AVAILABLE / CAUGHT / TOTAL");
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut view.show_casts, "CASTS (times the line has been thrown)");
+                if ui.button("Reset").clicked() {
+                    self.shared.lock().unwrap().casts = 0;
+                }
+            });
+        });
         ui.checkbox(&mut view.always_on_top, "Always on top");
 
         ui.separator();
@@ -383,6 +399,7 @@ impl App {
                 ("AVAILABLE text", &mut view.colors.available_text),
                 ("CAUGHT text", &mut view.colors.caught_text),
                 ("TOTAL text", &mut view.colors.total_text),
+                ("CASTS text", &mut view.colors.casts_text),
                 ("Group heading text", &mut view.colors.heading_text),
             ] {
                 ui.label(label);
@@ -445,6 +462,7 @@ impl App {
                 ("prev_group", "Previous group", &mut keys.prev_group),
                 ("toggle_hide_caught", "Hide caught on/off", &mut keys.toggle_hide_caught),
                 ("clear_marks", "Clear click-marks", &mut keys.clear_marks),
+                ("reset_casts", "Reset the cast counter", &mut keys.reset_casts),
             ] {
                 ui.label(label);
                 hotkey_field(ui, &mut self.hotkey_text, id, slot);

@@ -20,7 +20,7 @@ The dot in the top left is green while the game is connected and red while it is
 Pictures are built in (`assets/icons`): the game's own drawing of each fish, from the catch board. To use your own, put a PNG named after the fish (`Spindlefin.png`, or the code name `Spindle.png`) in the `icons` folder shown in Settings and restart.
 
 ### Hotkeys
-Global, so they work while the game has focus. None are bound until you set them in Settings: all 60 / groups, next group, previous group, hide caught, clear click-marks, and one per group. Keys are typed by name: `F5`, `Numpad1`, `KeyG`, `Ctrl+Shift+KeyG`.
+Global, so they work while the game has focus. None are bound until you set them in Settings: all 60 / groups, next group, previous group, hide caught, clear click-marks, reset the cast counter, and one per group. Keys are typed by name: `F5`, `Numpad1`, `KeyG`, `Ctrl+Shift+KeyG`.
 
 ## Platforms
 One self-contained executable each for Windows, Linux and macOS, from the [releases](https://github.com/ConstructiveCynicism/Silksong-FishTally/releases) page.

@@ -22,6 +22,9 @@ pub const KEY_SCENE: &str = "fishtally.scene";
 /// Times each fish has been caught: [`FISH_COUNT`] decimal counts joined by commas, in table
 /// order. `""` while the reader cannot read them.
 pub const KEY_CAUGHT: &str = "fishtally.caught";
+/// Whether Hornet has the fishing line out: `"1"`, `"0"`, or `""` while that cannot be read.
+/// A change from `"0"` to `"1"` is a new cast; the app does the counting.
+pub const KEY_CASTING: &str = "fishtally.casting";
 
 /// No Silksong process.
 pub const STATUS_WAITING: &str = "waiting";

@@ -35,6 +35,8 @@ const STRIP_MARGIN: i8 = 4;
 /// No wider than the strip's margin, or the window's edge would cut it.
 const MAX_OUTLINE: f32 = STRIP_MARGIN as f32;
 const CONNECTED: Color32 = Color32::from_rgb(60, 200, 100);
+/// In a save, but without the fishing rod equipped.
+const NO_ROD: Color32 = Color32::from_rgb(70, 150, 240);
 /// The game is up, but no save is being played.
 const IN_MENU: Color32 = Color32::from_rgb(240, 200, 50);
 #[cfg(not(feature = "memory"))]
@@ -136,6 +138,7 @@ struct Snapshot {
     link: Link,
     /// Whose pools to show (`Tracker::fishing_in`).
     scene: String,
+    rod: Option<bool>,
     caught: Option<[u32; FISH_COUNT]>,
     marks: [u32; FISH_COUNT],
     casts: u32,
@@ -234,6 +237,7 @@ impl App {
         Snapshot {
             link: t.link.clone(),
             scene: t.fishing_in().to_owned(),
+            rod: t.rod,
             caught: t.caught,
             marks: t.marks,
             casts: t.casts,
@@ -278,7 +282,8 @@ impl App {
         self.saved = self.config.clone();
     }
 
-    /// The strip along the top: a dot (green = in a save, yellow = at the menu, red = no game) and the
+    /// The strip along the top: a dot (green = in a save, blue = without the rod equipped,
+    /// yellow = at the menu, red = no game) and the
     /// counts. No status wording - what is going on is in the log file. Returns whether the dot
     /// was clicked, which opens Settings, and the least width the strip can do with.
     fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) -> (bool, f32) {
@@ -332,6 +337,7 @@ impl App {
             Vec2::splat(DOT_SIZE),
         );
         let color = match snap.link {
+            Link::Attached | Link::Unmapped if snap.rod == Some(false) => NO_ROD,
             Link::Attached | Link::Unmapped | Link::Demo => CONNECTED,
             Link::Menu => IN_MENU,
             #[cfg(not(feature = "memory"))]

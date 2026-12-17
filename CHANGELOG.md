@@ -1,4 +1,5 @@
 ### unreleased
+- the dot is blue while you are in a save without the Linecaster equipped
 - the fish of the room you are in (the current-room view, the highlighted cells, AVAILABLE and CAUGHT) show only while the Linecaster is equipped; quitting to the menu leaves them up
 - removed the room name from the top strip
 - Windows: the exe is fully standalone; it no longer needs the Visual C++ runtime to be installed

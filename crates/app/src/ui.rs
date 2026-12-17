@@ -28,9 +28,10 @@ use crate::{
 const NAME_MARGIN: f32 = 3.0;
 /// Below this a name is unreadable whatever is done; small cells are for pictures.
 const MIN_NAME_SIZE: f32 = 4.0;
-/// The top strip: the dot's square, the space between its items, and at either end.
-const DOT_SIZE: f32 = 14.0;
-const STRIP_GAP: f32 = 8.0;
+/// The top strip: the space around the dot, between the items (a share of the font size), and at
+/// either end.
+const DOT_MARGIN: f32 = 2.0;
+const STRIP_GAP: f32 = 0.6;
 const STRIP_MARGIN: i8 = 4;
 /// No wider than the strip's margin, or the window's edge would cut it.
 const MAX_OUTLINE: f32 = STRIP_MARGIN as f32;
@@ -334,8 +335,13 @@ impl App {
             .show_total
             .then(|| lay_out(format!("TOTAL: {total}/{}", view.total_goal), colors.total_text));
 
+        // The dot is as tall as the capitals beside it.
+        let caps = caps(ui.painter(), &font);
+        let dot_size = caps.span() + 2.0 * DOT_MARGIN;
+        let gap = STRIP_GAP * font.size;
         let widths: Vec<f32> = counts.iter().map(|g| g.size().x).collect();
-        let fit = StripFit::new(ui.available_width(), &widths, goal.as_ref().map(|g| g.size().x));
+        let goal_width = goal.as_ref().map(|g| g.size().x);
+        let fit = StripFit::new(ui.available_width(), dot_size, gap, &widths, goal_width);
         if fit.goal
             && let (Some(last), Some(goal)) = (counts.last_mut(), goal)
         {
@@ -343,14 +349,22 @@ impl App {
         }
 
         let outline = Outline { width: view.text.outline, color: colors.outline.color() };
-        let row = counts.iter().map(|g| g.size().y).fold(DOT_SIZE, f32::max) + outline.width;
+        let row = counts.iter().map(|g| g.size().y).fold(dot_size, f32::max) + outline.width;
         let size = Vec2::new(ui.available_width(), row * fit.lines.len() as f32);
         let (area, _) = ui.allocate_exact_size(size, Sense::hover());
 
-        let dot = Rect::from_min_size(
-            area.min + Vec2::new(0.0, (row - DOT_SIZE) / 2.0),
-            Vec2::splat(DOT_SIZE),
+        // Where a line's text goes for its capitals to be in the middle of it, on a whole pixel
+        // as the text will be, so that the dot lines up with what is drawn.
+        let scale = ui.ctx().pixels_per_point();
+        let text_top = |line: usize| {
+            let middle = area.top() + row * (line as f32 + 0.5);
+            ((middle - caps.center()) * scale).round() / scale
+        };
+        let dot = Rect::from_center_size(
+            egui::pos2(area.left() + dot_size / 2.0, text_top(0) + caps.center()),
+            Vec2::splat(dot_size),
         );
+        let radius = caps.span() / 2.0;
         let color = match snap.link {
             Link::Attached | Link::Unmapped if snap.rod == Some(false) => NO_ROD,
             Link::Attached | Link::Unmapped | Link::Demo => CONNECTED,
@@ -362,14 +376,13 @@ impl App {
         // The outline reaches into the strip's margin.
         let painter = ui.painter().with_clip_rect(area.expand(MAX_OUTLINE));
         if outline.width > 0.0 {
-            painter.circle_filled(dot.center(), 5.0 + outline.width, outline.color);
+            painter.circle_filled(dot.center(), radius + outline.width, outline.color);
         }
-        painter.circle_filled(dot.center(), 5.0, color);
+        painter.circle_filled(dot.center(), radius, color);
         let clicked = ui.interact(dot, ui.scope_id().with("dot"), Sense::click()).clicked();
 
         let paint = |galley: Arc<egui::Galley>, x: f32, line: usize| {
-            let y = area.top() + row * line as f32 + (row - galley.size().y) / 2.0;
-            outline.paint(&painter, egui::pos2(x, y), galley);
+            outline.paint(&painter, egui::pos2(x, text_top(line)), galley);
         };
         let mut counts = counts.into_iter();
         for (n, &on_line) in fit.lines.iter().enumerate() {
@@ -378,7 +391,7 @@ impl App {
             for galley in line.into_iter().rev() {
                 right -= galley.size().x;
                 paint(galley, right, n);
-                right -= STRIP_GAP;
+                right -= gap;
             }
         }
         (clicked, fit.min_width)
@@ -412,15 +425,20 @@ impl App {
             let caught = fish_in_group(group).filter(|&(i, _)| self.count(snap, i) > 0).count();
             let (text, colors) = (&self.config.view.text, &self.config.view.colors);
             let outline = Outline { width: text.outline, color: colors.outline.color() };
+            let font = FontId::new(text.heading_size, fonts::family());
+            let caps = caps(ui.painter(), &font);
             let heading = ui.painter().layout(
                 format!("{}  {caught}/{total}", GROUPS[group].name),
-                FontId::new(text.heading_size, fonts::family()),
+                font,
                 colors.heading_text.color(),
                 ui.available_width() - 2.0 * outline.width,
             );
             let room = Vec2::new(2.0, 1.0) * outline.width;
             let (area, _) = ui.allocate_exact_size(heading.size() + room, Sense::hover());
-            outline.paint(ui.painter(), area.min + room / 2.0, heading);
+            // Centred by its capitals, as the strip is.
+            let lines = heading.rows.len().max(1) as f32;
+            let down = heading.size().y / lines / 2.0 - caps.center();
+            outline.paint(ui.painter(), area.min + room / 2.0 + Vec2::new(0.0, down), heading);
             width = width.max(self.cells(ui, snap, &fish, &[group]));
         }
         width
@@ -899,20 +917,20 @@ struct StripFit {
 }
 
 impl StripFit {
-    /// Widths of each count, and of the last count (TOTAL) with its goal.
-    fn new(available: f32, counts: &[f32], goal: Option<f32>) -> Self {
+    /// Widths of the dot, of the gap between items, of each count, and of the last count (TOTAL) with its goal.
+    fn new(available: f32, dot: f32, gap: f32, counts: &[f32], goal: Option<f32>) -> Self {
         // A window sized for this very text can come out a fraction narrower.
         let fits = |width: f32| width <= available + 0.5;
-        let spaced = |widths: &[f32]| widths.iter().map(|w| STRIP_GAP + w).sum::<f32>();
+        let spaced = |widths: &[f32]| widths.iter().map(|w| gap + w).sum::<f32>();
         // The first line starts with the dot; every other starts with a count.
         let min_width = counts
             .iter()
             .enumerate()
-            .map(|(n, w)| if n == 0 { DOT_SIZE + STRIP_GAP + w } else { *w })
-            .fold(DOT_SIZE, f32::max)
+            .map(|(n, w)| if n == 0 { dot + gap + w } else { *w })
+            .fold(dot, f32::max)
             .ceil();
 
-        let short = DOT_SIZE + spaced(counts);
+        let short = dot + spaced(counts);
         let goal_width = goal.zip(counts.last()).map_or(0.0, |(with, without)| with - without);
         let one_line = |goal| Self { goal, lines: vec![counts.len()], min_width };
         if fits(short + goal_width) {
@@ -920,13 +938,13 @@ impl StripFit {
         }
 
         let mut lines = Vec::new();
-        let (mut start, mut used) = (0, DOT_SIZE);
+        let (mut start, mut used) = (0, dot);
         for (n, width) in counts.iter().enumerate() {
-            if n > start && !fits(used + STRIP_GAP + width) {
+            if n > start && !fits(used + gap + width) {
                 lines.push(n - start);
                 (start, used) = (n, *width);
             } else {
-                used += STRIP_GAP + width;
+                used += gap + width;
             }
         }
         lines.push(counts.len() - start);
@@ -1032,6 +1050,14 @@ fn paint_dupes(ui: &Ui, rect: Rect, fill: Rgb, count: u32, size: f32, outline: f
     let color = if fill.text() == Color32::BLACK { Color32::WHITE } else { Color32::BLACK };
     let pos = rect.right_bottom() - Vec2::splat(2.0) - galley.size();
     Outline { width: outline, color }.paint(&painter, pos, galley);
+}
+
+/// Where the capitals are in a line of text, from its top. The line's own middle is not theirs:
+/// it has room for accents and descenders, in proportions that differ from font to font.
+fn caps(painter: &egui::Painter, font: &FontId) -> egui::Rangef {
+    let galley = painter.layout_no_wrap("H".to_owned(), font.clone(), Color32::WHITE);
+    let ink = galley.mesh_bounds;
+    if ink.is_finite() && ink.is_positive() { ink.y_range() } else { galley.rect.y_range() }
 }
 
 /// A line around text, `width` thick; 0 for none.
@@ -1274,7 +1300,7 @@ mod tests {
     fn the_strip_sheds_the_goal_then_takes_more_lines() {
         // On one line: 14 for the dot, three counts of 50, each after a gap of 8, and 20 for
         // the goal.
-        let fit = |available| StripFit::new(available, &[50.0; 3], Some(70.0));
+        let fit = |available| StripFit::new(available, 14.0, 8.0, &[50.0; 3], Some(70.0));
         let strip =
             |goal, lines: &[usize]| StripFit { goal, lines: lines.to_vec(), min_width: 72.0 };
         assert_eq!(fit(208.0), strip(true, &[3]));
@@ -1288,8 +1314,47 @@ mod tests {
 
     #[test]
     fn the_strip_manages_without_counts() {
-        let fit = StripFit::new(20.0, &[], None);
+        let fit = StripFit::new(20.0, 14.0, 8.0, &[], None);
         assert_eq!(fit, StripFit { goal: false, lines: vec![0], min_width: 14.0 });
+    }
+
+    #[test]
+    fn the_dot_and_the_counts_share_a_middle_and_a_height() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let snap = app.snapshot();
+        // Only a count without a "/", which reaches below the capitals.
+        app.config.view.show_total = false;
+        app.config.view.show_casts = true;
+        for size in [6.0, 14.0, 23.0, 72.0] {
+            app.config.view.text.counter_size = size;
+            let mut strip = Rect::NOTHING;
+            let mut found = (None, None);
+            for _ in 0..2 {
+                let screen = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(2000.0, 400.0));
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut output = ctx.run_ui(input, |ui| {
+                    app.status_bar(ui, &snap);
+                    strip = ui.min_rect();
+                });
+                output.textures_delta.clear();
+                for clipped in &output.shapes {
+                    match &clipped.shape {
+                        Shape::Circle(dot) => found.0 = Some((dot.center.y, 2.0 * dot.radius)),
+                        Shape::Text(text) => {
+                            let ink = text.galley.mesh_bounds.translate(text.pos.to_vec2());
+                            found.1 = Some((ink.center().y, ink.height()));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            let ((dot, across), (text, height)) = (found.0.unwrap(), found.1.unwrap());
+            // Round letters reach a little past the flat ones, above and below.
+            assert!((dot - strip.center().y).abs() <= 1.0, "{size}: dot {dot} in {strip:?}");
+            assert!((dot - text).abs() <= 1.0 + size * 0.1, "{size}: dot {dot}, text {text}");
+            assert!((across - height).abs() <= 2.0 + size * 0.2, "{size}: {across}, {height}");
+        }
     }
 
     #[cfg(feature = "memory")]

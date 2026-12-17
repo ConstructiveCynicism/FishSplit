@@ -12,13 +12,14 @@ extern crate alloc;
 mod fish;
 mod game;
 mod report;
+mod rod;
 
 use asr::future::next_tick;
 use fish_data::protocol::{
     STATUS_ATTACHED, STATUS_ATTACHING, STATUS_MENU, STATUS_UNMAPPED, STATUS_WAITING, hello,
 };
 
-use crate::{game::Game, report::Report};
+use crate::{game::Game, report::Report, rod::Rod};
 
 #[global_allocator]
 static ALLOC: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
@@ -28,13 +29,16 @@ asr::panic_handler!();
 
 /// Catches change a few times a minute; this is plenty and keeps the reads cheap.
 const TICKS_PER_SECOND: f64 = 20.0;
+/// Failed reads of the rod in a row before it is given up as unreadable: a single one happens
+/// while the game is replacing its data, and must not make the pools flash up.
+const ROD_GIVES_UP: u32 = 40;
 
 async fn main() {
     asr::set_tick_rate(TICKS_PER_SECOND);
     asr::timer::set_variable(fish_data::protocol::KEY_HELLO, &hello());
 
     let mut report = Report::new();
-    // Outside a save - on the menu, or with the game closed - the scene and the catches are left
+    // Outside a save - on the menu, or with the game closed - the scene, the rod and the catches are left
     // as last reported, so the tally stands until a save is entered.
     loop {
         report.status(STATUS_WAITING);
@@ -47,6 +51,7 @@ async fn main() {
             .until_closes(async {
                 let game = Game::wait_attach(&process).await;
                 let mut fish = fish::Catches::new();
+                let mut rod = (Rod::new(), 0);
                 let mut playing = false;
                 loop {
                     match game.in_save() {
@@ -56,7 +61,7 @@ async fn main() {
                                 report.save(Some(save));
                             }
                             if playing {
-                                report_play(&mut report, &game, &mut fish);
+                                report_play(&mut report, &game, &mut fish, &mut rod);
                             }
                         }
                         Some(false) => {
@@ -76,13 +81,24 @@ async fn main() {
     }
 }
 
-fn report_play(report: &mut Report, game: &Game, fish: &mut fish::Catches) {
+fn report_play(
+    report: &mut Report,
+    game: &Game,
+    fish: &mut fish::Catches,
+    (rod, rod_failed): &mut (Rod, u32),
+) {
     let scene = game.scene_name().unwrap_or_default();
     let caught = fish.read(game, &scene);
+    let equipped = rod.equipped(game);
     // The save was left while it was being read: what came back is not the save's, and would
     // stand for as long as the menu is up.
     if game.in_save() != Some(true) {
         return;
+    }
+    // Before the scene, whose pools it decides about.
+    *rod_failed = if equipped.is_some() { 0 } else { rod_failed.saturating_add(1) };
+    if equipped.is_some() || *rod_failed == ROD_GIVES_UP {
+        report.rod(equipped);
     }
     report.scene(&scene);
     report.status(if fish::MAPPED { STATUS_ATTACHED } else { STATUS_UNMAPPED });

@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex};
 use fish_data::{
     FISH, FISH_COUNT,
     protocol::{
-        KEY_CASTING, KEY_CAUGHT, KEY_HELLO, KEY_SAVE, KEY_SCENE, KEY_STATUS, STATUS_ATTACHED,
-        STATUS_ATTACHING, STATUS_MENU, STATUS_UNMAPPED, STATUS_WAITING, Save, decode_caught,
-        hello_matches,
+        KEY_CASTING, KEY_CAUGHT, KEY_HELLO, KEY_ROD, KEY_SAVE, KEY_SCENE, KEY_STATUS,
+        STATUS_ATTACHED, STATUS_ATTACHING, STATUS_MENU, STATUS_UNMAPPED, STATUS_WAITING, Save,
+        decode_caught, hello_matches,
     },
 };
 
@@ -39,6 +39,10 @@ pub struct Tracker {
     pub link: Link,
     /// The scene Hornet is in, or was when the save was left.
     pub scene: String,
+    /// Whether the fishing rod is equipped, or was when the save was left. `None` is the reader
+    /// having given up on reading it; until it has said anything the rod counts as not equipped,
+    /// or the pools would flash up as a save loads.
+    pub rod: Option<bool>,
     /// Times each fish has been caught, when the reader can tell.
     pub caught: Option<[u32; FISH_COUNT]>,
     /// Times each fish has been clicked. Only used while `caught` is `None`.
@@ -61,6 +65,7 @@ impl Tracker {
         Self {
             link: Link::Starting,
             scene: String::new(),
+            rod: Some(false),
             caught: None,
             marks: [0; FISH_COUNT],
             slot: None,
@@ -83,8 +88,15 @@ impl Tracker {
         self.log(why.clone());
         self.link = Link::Failed(why);
         self.scene.clear();
+        self.rod = Some(false);
         self.caught = None;
         self.casting = None;
+    }
+
+    /// The scene whose pools are to be shown: none while the fishing rod is not equipped. If that
+    /// cannot be read (a game update, say) they are shown, rather than lost mid-run.
+    pub fn fishing_in(&self) -> &str {
+        if self.rod == Some(false) { "" } else { &self.scene }
     }
 
     /// A catch put in by hand, which took a cast.
@@ -139,11 +151,7 @@ impl Tracker {
             }
             KEY_SCENE => self.scene = value.to_owned(),
             KEY_CASTING => {
-                let now = match value {
-                    "1" => Some(true),
-                    "0" => Some(false),
-                    _ => None,
-                };
+                let now = flag(value);
                 // Only a line seen in and then out is a cast: one already out when the tool
                 // starts, or when the game comes back, was thrown before anyone was counting.
                 if self.casting == Some(false) && now == Some(true) {
@@ -151,6 +159,14 @@ impl Tracker {
                     self.log(format!("cast {}", self.casts));
                 }
                 self.casting = now;
+            }
+            KEY_ROD => {
+                self.rod = flag(value);
+                self.log(match self.rod {
+                    Some(true) => "rod: equipped",
+                    Some(false) => "rod: not equipped, hiding the room's pools",
+                    None => "rod: cannot be read, showing the room's pools regardless",
+                });
             }
             KEY_CAUGHT => {
                 let now = decode_caught(value);
@@ -204,6 +220,15 @@ impl Tracker {
             }
             (None, None) => {}
         }
+    }
+}
+
+/// A yes or no from the reader; `None` is that it cannot tell.
+fn flag(value: &str) -> Option<bool> {
+    match value {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
     }
 }
 
@@ -273,6 +298,24 @@ mod tests {
         assert_eq!(t.caught, Some([1; FISH_COUNT]));
         assert_eq!(t.scene, "Greymoor_15");
         assert_eq!(t.casts, 1);
+    }
+
+    #[test]
+    fn pools_show_only_with_the_rod_equipped() {
+        let mut t = Tracker::new();
+        t.set_variable(KEY_SCENE, "Greymoor_15");
+        assert_eq!(t.fishing_in(), "");
+        t.set_variable(KEY_ROD, "0");
+        assert_eq!(t.fishing_in(), "");
+        // Unreadable: better shown than lost.
+        t.set_variable(KEY_ROD, "");
+        assert_eq!(t.fishing_in(), "Greymoor_15");
+        t.set_variable(KEY_ROD, "1");
+        assert_eq!(t.fishing_in(), "Greymoor_15");
+        // Quitting out leaves them up.
+        t.set_variable(KEY_SAVE, "");
+        t.set_variable(KEY_STATUS, STATUS_MENU);
+        assert_eq!(t.fishing_in(), "Greymoor_15");
     }
 
     #[test]

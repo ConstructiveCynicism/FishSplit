@@ -50,13 +50,13 @@ pub struct Catches {
 }
 
 /// One of PlayerData's `SerializableNamedList` fields.
-struct NamedData {
+pub struct NamedData {
     runtime_data: UnityPointer<4>,
     offsets: Option<DictionaryOffsets>,
 }
 
 impl NamedData {
-    fn new(field: &'static str) -> Self {
+    pub fn new(field: &'static str) -> Self {
         Self {
             runtime_data: UnityPointer::new(
                 "GameManager",
@@ -68,7 +68,7 @@ impl NamedData {
     }
 
     /// Where the reference to the dictionary is stored, and how the dictionary lays out.
-    fn locate(&mut self, game: &Game) -> Option<(Address, DictionaryOffsets)> {
+    pub fn locate(&mut self, game: &Game) -> Option<(Address, DictionaryOffsets)> {
         let at = self.runtime_data.deref_offsets(game.process, &game.module, &game.image).ok()?;
         if self.offsets.is_none() {
             self.offsets = game.module.get_dictionary_offsets(game.process, at);

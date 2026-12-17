@@ -97,6 +97,7 @@ pub fn spawn_demo(shared: Shared, notify: Notify) {
                     // Stand in the next fish's room, so the "can be caught here" outline shows.
                     let next = ((step + 1) * 37) % FISH_COUNT;
                     t.scene = FISH[next].best_scenes[0].to_owned();
+                    t.rod = Some(true);
                     t.caught = Some(counts);
                 }
                 notify();

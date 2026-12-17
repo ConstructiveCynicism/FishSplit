@@ -28,6 +28,9 @@ pub const KEY_CAUGHT: &str = "fishtally.caught";
 /// Whether Hornet has the fishing line out: `"1"`, `"0"`, or `""` while that cannot be read.
 /// A change from `"0"` to `"1"` is a new cast; the app does the counting.
 pub const KEY_CASTING: &str = "fishtally.casting";
+/// Whether the fishing rod is equipped: `"1"`, `"0"`, or `""` while that cannot be read. Outside
+/// a save it keeps its last value.
+pub const KEY_ROD: &str = "fishtally.rod";
 
 /// No Silksong process.
 pub const STATUS_WAITING: &str = "waiting";

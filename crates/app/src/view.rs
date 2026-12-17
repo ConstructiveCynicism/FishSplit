@@ -39,7 +39,8 @@ pub struct ViewConfig {
     pub mode: Mode,
     /// Group ids ticked in settings: what [`Mode::All`] shows.
     pub selected: BTreeSet<String>,
-    /// In [`Mode::All`], leave out the groups with no pool in the room Hornet is in.
+    /// In [`Mode::All`], leave out the groups with no pool in the room Hornet is in. Without
+    /// the fishing rod equipped, that is all of them.
     pub only_room: bool,
     /// Group id shown in [`Mode::Single`].
     pub focus: String,
@@ -47,10 +48,8 @@ pub struct ViewConfig {
     pub hide_caught: bool,
     /// A heading per group, each group starting its own row. Off gives one unbroken grid.
     pub show_headers: bool,
-    /// The strip along the top: the connection dot, the room and the counts.
+    /// The strip along the top: the connection dot and the counts.
     pub show_status: bool,
-    /// The name of the room Hornet is in, beside the dot.
-    pub show_room: bool,
     /// AVAILABLE: fish this room can give that are still needed.
     pub show_available: bool,
     /// CAUGHT: fish this room can give that are already caught.
@@ -126,7 +125,7 @@ impl Default for Colors {
 pub struct Text {
     /// Family name of an installed font; empty for the built-in one.
     pub font: String,
-    /// The top strip: the room name and the counts.
+    /// The counts in the top strip.
     pub counter_size: f32,
     pub heading_size: f32,
     /// The "x2" on a fish caught more than once.
@@ -158,7 +157,6 @@ impl Default for ViewConfig {
             hide_caught: false,
             show_headers: false,
             show_status: true,
-            show_room: true,
             show_available: true,
             show_caught: true,
             show_total: true,
@@ -214,7 +212,7 @@ impl ViewConfig {
     }
 
     /// Indices into `GROUPS` of the groups to draw, in table order. `scene` is the room Hornet
-    /// is in.
+    /// is in, or empty while its pools are not to be shown.
     pub fn visible_groups(&self, scene: &str) -> Vec<usize> {
         match self.mode {
             Mode::All => (0..GROUP_COUNT)

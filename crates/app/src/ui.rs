@@ -134,6 +134,7 @@ fn direct3d_only(options: &mut eframe::NativeOptions) {
 /// What the window draws from, copied out so the lock is not held while painting.
 struct Snapshot {
     link: Link,
+    /// Whose pools to show (`Tracker::fishing_in`).
     scene: String,
     caught: Option<[u32; FISH_COUNT]>,
     marks: [u32; FISH_COUNT],
@@ -232,7 +233,7 @@ impl App {
         let t = self.shared.lock().unwrap();
         Snapshot {
             link: t.link.clone(),
-            scene: t.scene.clone(),
+            scene: t.fishing_in().to_owned(),
             caught: t.caught,
             marks: t.marks,
             casts: t.casts,
@@ -277,7 +278,7 @@ impl App {
         self.saved = self.config.clone();
     }
 
-    /// The strip along the top: a dot (green = in a save, yellow = at the menu, red = no game), the room, and the
+    /// The strip along the top: a dot (green = in a save, yellow = at the menu, red = no game) and the
     /// counts. No status wording - what is going on is in the log file. Returns whether the dot
     /// was clicked, which opens Settings, and the least width the strip can do with.
     fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) -> (bool, f32) {
@@ -313,16 +314,8 @@ impl App {
             .show_total
             .then(|| lay_out(format!("TOTAL: {total}/{}", view.total_goal), colors.total_text));
 
-        let room = (view.show_room && !snap.scene.is_empty())
-            .then(|| lay_out(snap.scene.clone(), colors.total_text));
-
         let widths: Vec<f32> = counts.iter().map(|g| g.size().x).collect();
-        let fit = StripFit::new(
-            ui.available_width(),
-            room.as_ref().map(|g| g.size().x),
-            &widths,
-            goal.as_ref().map(|g| g.size().x),
-        );
+        let fit = StripFit::new(ui.available_width(), &widths, goal.as_ref().map(|g| g.size().x));
         if fit.goal
             && let (Some(last), Some(goal)) = (counts.last_mut(), goal)
         {
@@ -330,8 +323,7 @@ impl App {
         }
 
         let outline = Outline { width: view.text.outline, color: colors.outline.color() };
-        let row =
-            counts.iter().chain(&room).map(|g| g.size().y).fold(DOT_SIZE, f32::max) + outline.width;
+        let row = counts.iter().map(|g| g.size().y).fold(DOT_SIZE, f32::max) + outline.width;
         let size = Vec2::new(ui.available_width(), row * fit.lines.len() as f32);
         let (area, _) = ui.allocate_exact_size(size, Sense::hover());
 
@@ -358,11 +350,6 @@ impl App {
             let y = area.top() + row * line as f32 + (row - galley.size().y) / 2.0;
             outline.paint(&painter, egui::pos2(x, y), galley);
         };
-        if fit.room
-            && let Some(room) = room
-        {
-            paint(room, dot.right() + STRIP_GAP, 0);
-        }
         let mut counts = counts.into_iter();
         for (n, &on_line) in fit.lines.iter().enumerate() {
             let mut right = area.right();
@@ -530,7 +517,7 @@ impl App {
         });
         if MEMORY {
             ui.add_enabled_ui(view.mode == Mode::All, |ui| {
-                ui.checkbox(&mut view.only_room, "Show only the current room (its ticked groups)");
+                ui.checkbox(&mut view.only_room, "Show only the current room (its ticked groups, while the fishing rod is equipped)");
             });
         } else {
             ui.horizontal(|ui| {
@@ -549,7 +536,6 @@ impl App {
         ui.add_enabled_ui(view.show_status, |ui| {
             // These are about the room Hornet is in, which only the game can say.
             if MEMORY {
-                ui.checkbox(&mut view.show_room, "Room name");
                 ui.checkbox(&mut view.show_available, "AVAILABLE (this room, still needed)");
                 ui.checkbox(&mut view.show_caught, "CAUGHT (this room, already caught)");
             }
@@ -628,7 +614,7 @@ impl App {
             ui.colored_label(Color32::LIGHT_RED, problem);
         }
         for (size, label) in [
-            (&mut text.counter_size, "Font size: room name and counts"),
+            (&mut text.counter_size, "Font size: counts"),
             (&mut text.heading_size, "Font size: group headings"),
             (&mut text.dupes_size, "Font size: dupe counter"),
         ] {
@@ -872,20 +858,19 @@ fn around(area: Rect, holes: &[Rect]) -> Vec<Rect> {
 }
 
 /// What of the top strip there is room for. When it does not all fit on one line, things go in
-/// this order: what TOTAL counts up to (it never changes), the room name, and then the counts
-/// take more lines. A single count is never cut: the window has to be `min_width` for it.
+/// this order: what TOTAL counts up to (it never changes), and then the counts take
+/// more lines. A single count is never cut: the window has to be `min_width` for it.
 #[derive(Debug, PartialEq)]
 struct StripFit {
     goal: bool,
-    room: bool,
     /// How many counts are on each line. Always at least one line, for the dot.
     lines: Vec<usize>,
     min_width: f32,
 }
 
 impl StripFit {
-    /// Widths of the room name, of each count, and of the last count (TOTAL) with its goal.
-    fn new(available: f32, room: Option<f32>, counts: &[f32], goal: Option<f32>) -> Self {
+    /// Widths of each count, and of the last count (TOTAL) with its goal.
+    fn new(available: f32, counts: &[f32], goal: Option<f32>) -> Self {
         // A window sized for this very text can come out a fraction narrower.
         let fits = |width: f32| width <= available + 0.5;
         let spaced = |widths: &[f32]| widths.iter().map(|w| STRIP_GAP + w).sum::<f32>();
@@ -898,14 +883,10 @@ impl StripFit {
             .ceil();
 
         let short = DOT_SIZE + spaced(counts);
-        let room_width = room.map_or(0.0, |w| STRIP_GAP + w);
         let goal_width = goal.zip(counts.last()).map_or(0.0, |(with, without)| with - without);
-        let one_line = |goal, room| Self { goal, room, lines: vec![counts.len()], min_width };
-        if fits(short + room_width + goal_width) {
-            return one_line(goal.is_some(), room.is_some());
-        }
-        if fits(short + room_width) {
-            return one_line(false, room.is_some());
+        let one_line = |goal| Self { goal, lines: vec![counts.len()], min_width };
+        if fits(short + goal_width) {
+            return one_line(goal.is_some());
         }
 
         let mut lines = Vec::new();
@@ -919,7 +900,7 @@ impl StripFit {
             }
         }
         lines.push(counts.len() - start);
-        Self { goal: false, room: false, lines, min_width }
+        Self { goal: false, lines, min_width }
     }
 }
 
@@ -1226,31 +1207,25 @@ mod tests {
     }
 
     #[test]
-    fn the_strip_sheds_the_goal_then_the_room_then_takes_more_lines() {
-        // On one line: 14 for the dot, three counts of 50 and a room of 40, each after a gap of
-        // 8, and 20 for the goal.
-        let fit = |available| StripFit::new(available, Some(40.0), &[50.0; 3], Some(70.0));
-        let strip = |goal, room, lines: &[usize]| StripFit {
-            goal,
-            room,
-            lines: lines.to_vec(),
-            min_width: 72.0,
-        };
-        assert_eq!(fit(256.0), strip(true, true, &[3]));
-        assert_eq!(fit(255.0), strip(false, true, &[3]));
-        assert_eq!(fit(236.0), strip(false, true, &[3]));
-        assert_eq!(fit(235.0), strip(false, false, &[3]));
-        assert_eq!(fit(188.0), strip(false, false, &[3]));
-        assert_eq!(fit(187.0), strip(false, false, &[2, 1]));
-        assert_eq!(fit(72.0), strip(false, false, &[1, 1, 1]));
+    fn the_strip_sheds_the_goal_then_takes_more_lines() {
+        // On one line: 14 for the dot, three counts of 50, each after a gap of 8, and 20 for
+        // the goal.
+        let fit = |available| StripFit::new(available, &[50.0; 3], Some(70.0));
+        let strip =
+            |goal, lines: &[usize]| StripFit { goal, lines: lines.to_vec(), min_width: 72.0 };
+        assert_eq!(fit(208.0), strip(true, &[3]));
+        assert_eq!(fit(207.0), strip(false, &[3]));
+        assert_eq!(fit(188.0), strip(false, &[3]));
+        assert_eq!(fit(187.0), strip(false, &[2, 1]));
+        assert_eq!(fit(72.0), strip(false, &[1, 1, 1]));
         // Narrower than one count: the window is what has to give.
-        assert_eq!(fit(10.0), strip(false, false, &[1, 1, 1]));
+        assert_eq!(fit(10.0), strip(false, &[1, 1, 1]));
     }
 
     #[test]
     fn the_strip_manages_without_counts() {
-        let fit = StripFit::new(20.0, Some(40.0), &[], None);
-        assert_eq!(fit, StripFit { goal: false, room: false, lines: vec![0], min_width: 14.0 });
+        let fit = StripFit::new(20.0, &[], None);
+        assert_eq!(fit, StripFit { goal: false, lines: vec![0], min_width: 14.0 });
     }
 
     #[cfg(feature = "memory")]
@@ -1269,9 +1244,8 @@ mod tests {
             (shown, min_width)
         };
         let (wide, min_width) = strip(800.0);
-        assert!(
-            wide.contains(&"Greymoor_15".to_owned()) && wide.contains(&"TOTAL: 0/60".to_owned())
-        );
+        assert!(wide.contains(&"TOTAL: 0/60".to_owned()));
+        assert!(!wide.contains(&"Greymoor_15".to_owned()));
         let (narrow, same) = strip(min_width);
         assert_eq!(same, min_width);
         assert_eq!(narrow.len(), 3);

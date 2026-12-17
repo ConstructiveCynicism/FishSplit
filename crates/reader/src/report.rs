@@ -5,7 +5,9 @@ use alloc::string::String;
 
 use fish_data::{
     FISH_COUNT,
-    protocol::{KEY_CASTING, KEY_CAUGHT, KEY_SAVE, KEY_SCENE, KEY_STATUS, Save, encode_caught},
+    protocol::{
+        KEY_CASTING, KEY_CAUGHT, KEY_ROD, KEY_SAVE, KEY_SCENE, KEY_STATUS, Save, encode_caught,
+    },
 };
 
 pub struct Report {
@@ -14,11 +16,12 @@ pub struct Report {
     scene: Option<String>,
     caught: Option<Option<[u32; FISH_COUNT]>>,
     casting: Option<Option<bool>>,
+    rod: Option<Option<bool>>,
 }
 
 impl Report {
     pub fn new() -> Self {
-        Self { status: None, save: None, scene: None, caught: None, casting: None }
+        Self { status: None, save: None, scene: None, caught: None, casting: None, rod: None }
     }
 
     pub fn status(&mut self, status: &'static str) {
@@ -54,12 +57,22 @@ impl Report {
     pub fn casting(&mut self, casting: Option<bool>) {
         if self.casting != Some(casting) {
             self.casting = Some(casting);
-            let value = match casting {
-                Some(true) => "1",
-                Some(false) => "0",
-                None => "",
-            };
-            asr::timer::set_variable(KEY_CASTING, value);
+            asr::timer::set_variable(KEY_CASTING, flag(casting));
         }
+    }
+
+    pub fn rod(&mut self, equipped: Option<bool>) {
+        if self.rod != Some(equipped) {
+            self.rod = Some(equipped);
+            asr::timer::set_variable(KEY_ROD, flag(equipped));
+        }
+    }
+}
+
+fn flag(value: Option<bool>) -> &'static str {
+    match value {
+        Some(true) => "1",
+        Some(false) => "0",
+        None => "",
     }
 }

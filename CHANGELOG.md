@@ -1,4 +1,6 @@
 ### unreleased
+- the fish of the room you are in (the current-room view, the highlighted cells, AVAILABLE and CAUGHT) show only while the Linecaster is equipped; quitting to the menu leaves them up
+- removed the room name from the top strip
 - Windows: the exe is fully standalone; it no longer needs the Visual C++ runtime to be installed
 - the tracker's icon is the Linecaster
 - hotkeys are set by clicking a button and pressing the key or combination, instead of typing the key's name
@@ -11,7 +13,7 @@
 - Windows 11: the window has square corners, so the fish in the corners are no longer cut off
 - the dot turns yellow when the game is open but you are not in a save file
 - quitting to the menu (or the game closing) leaves the tally as it was; resuming the same save carries on, while loading a different save slot or starting a new file resets everything, including CASTS
-- the top strip never overlaps itself: when it is short of room it drops the "/60", then the room name, then puts the counts on more lines, and the window only gets wider than the grid if a single count does not fit
+- the top strip never overlaps itself: when it is short of room it drops the "/60", then puts the counts on more lines, and the window only gets wider than the grid if a single count does not fit
 - "Show only the current room" setting: shows just the ticked groups of the room you are in, and follows you from room to room
 - group headings no longer cover the window in red error text
 - Settings: Show is now All (every ticked group) or Single (one group at a time), with buttons to tick or untick every group
@@ -20,7 +22,6 @@
 - the dupe counter (x2 on a fish caught more than once) can be resized or turned off
 - Windows: uses much less memory (about 60 MB in Task Manager)
 - optional CASTS counter in the top strip: goes up by one each time you throw the line; turn it on in Settings, and reset it there or with a hotkey
-- Settings has a switch for the room name
 - Windows: the window opens at once; it could take ten seconds or more to appear
 - right-clicking anywhere in the window opens Settings (it did nothing over the fish), and so does clicking the status dot
 - catches are read from the game: a fish counts as caught while you carry one or once it has been handed in at the catch board, the same rule the game uses; checked against Silksong 1.1.33404 on Windows
@@ -31,10 +32,10 @@
 - optionally hide fish once caught
 - groups are the game's 76 pool groups, as datamined by the HKSR community
 - cell size, cells per row, gap and every colour (cells, window background, counter and heading text) are settings
-- the tally's text can use any font installed on your system, with its own sizes for the room name and counts, the headings and the dupe counter
+- the tally's text can use any font installed on your system, with its own sizes for the counts, the headings and the dupe counter
 - the window sizes itself to the cells: no empty space beside or below the grid, and dragging it wider or narrower snaps to a whole number of cells
 - Settings opens in its own window
-- a dot in the top left: green when the game is connected, red when it is not; the room name beside it is optional and there is no other status text
+- a dot in the top left: green when the game is connected, red when it is not; there is no other status text
 - what the tool is doing is written to a log file beside the settings (the previous run's is kept as `.old.log`)
 - global hotkeys (work while the game has focus) for next/previous group
 - attaches to Silksong on Windows, Linux and macOS

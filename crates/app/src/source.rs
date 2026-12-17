@@ -1,15 +1,12 @@
 //! Where catches come from: the memory reader running in LiveSplit's auto splitting runtime,
 //! or (`--demo`) a loop that makes them up so the window can be worked on without the game.
 
-use std::{fmt, sync::Arc, thread, time::Duration};
+use std::{fmt, thread, time::Duration};
 
 use fish_data::{FISH, FISH_COUNT};
 use livesplit_auto_splitting::{Config, LogLevel, Runtime, Timer, TimerState, time};
 
-use crate::state::{Link, Shared};
-
-/// Called after the shared state changes, to get the window repainted.
-pub type Notify = Arc<dyn Fn() + Send + Sync>;
+use crate::state::{Link, Notify, Shared};
 
 /// The reader is an auto splitter to the runtime, and this is the "timer" it controls. Only
 /// variables and log lines mean anything here; there is no timer to start or split.

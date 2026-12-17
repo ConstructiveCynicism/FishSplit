@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 use fish_data::{
     FISH, FISH_COUNT,
     protocol::{
-        KEY_CASTING, KEY_CAUGHT, KEY_HELLO, KEY_SCENE, KEY_STATUS, STATUS_ATTACHED,
-        STATUS_ATTACHING, STATUS_UNMAPPED, STATUS_WAITING, decode_caught, hello_matches,
+        KEY_CASTING, KEY_CAUGHT, KEY_HELLO, KEY_SAVE, KEY_SCENE, KEY_STATUS, STATUS_ATTACHED,
+        STATUS_ATTACHING, STATUS_MENU, STATUS_UNMAPPED, STATUS_WAITING, Save, decode_caught,
+        hello_matches,
     },
 };
 
@@ -18,12 +19,17 @@ pub enum Link {
     Waiting,
     /// Silksong is starting; Mono is not resolved yet.
     Attaching,
+    /// The game is up but no save is being played. The tally stands as the last one left it.
+    Menu,
     /// Live.
     Attached,
     /// Attached, but this build does not know where catches are kept.
     Unmapped,
     /// `--demo`: made-up catches, no game.
     Demo,
+    /// A build that does not read the game.
+    #[cfg(not(feature = "memory"))]
+    Hand,
     /// The reader could not be run, or stopped.
     Failed(String),
 }
@@ -31,21 +37,36 @@ pub enum Link {
 #[derive(Debug)]
 pub struct Tracker {
     pub link: Link,
-    /// The scene Hornet is in; empty on the menu or when not attached.
+    /// The scene Hornet is in, or was when the save was left.
     pub scene: String,
     /// Times each fish has been caught, when the reader can tell.
     pub caught: Option<[u32; FISH_COUNT]>,
+    /// Times each fish has been clicked. Only used while `caught` is `None`.
+    pub marks: [u32; FISH_COUNT],
+    /// The slot of the save being played, or of the last one that was.
+    slot: Option<i32>,
     /// Whether the line is out, when the reader can tell.
     pub casting: Option<bool>,
-    /// Casts seen since the tool started or the count was last reset.
+    /// Casts seen since the tool started, another save was begun or the count was last reset.
     pub casts: u32,
 }
 
 pub type Shared = Arc<Mutex<Tracker>>;
 
+/// Called after something outside the window's own thread changes, to get it repainted.
+pub type Notify = Arc<dyn Fn() + Send + Sync>;
+
 impl Tracker {
     pub fn new() -> Self {
-        Self { link: Link::Starting, scene: String::new(), caught: None, casting: None, casts: 0 }
+        Self {
+            link: Link::Starting,
+            scene: String::new(),
+            caught: None,
+            marks: [0; FISH_COUNT],
+            slot: None,
+            casting: None,
+            casts: 0,
+        }
     }
 
     pub fn shared() -> Shared {
@@ -66,6 +87,23 @@ impl Tracker {
         self.casting = None;
     }
 
+    /// A catch put in by hand, which took a cast.
+    pub fn mark(&mut self, fish: usize) {
+        self.marks[fish] += 1;
+        self.casts += 1;
+    }
+
+    /// Takes back every catch of a fish put in by hand, and their casts.
+    pub fn unmark(&mut self, fish: usize) {
+        // The counter may have been reset since.
+        self.casts = self.casts.saturating_sub(self.marks[fish]);
+        self.marks[fish] = 0;
+    }
+
+    pub fn unmark_all(&mut self) {
+        (0..FISH_COUNT).for_each(|fish| self.unmark(fish));
+    }
+
     /// One protocol variable from the reader. Returns whether anything changed.
     pub fn set_variable(&mut self, key: &str, value: &str) -> bool {
         if matches!(self.link, Link::Failed(_)) {
@@ -83,6 +121,7 @@ impl Tracker {
                 self.link = match value {
                     STATUS_WAITING => Link::Waiting,
                     STATUS_ATTACHING => Link::Attaching,
+                    STATUS_MENU => Link::Menu,
                     STATUS_ATTACHED => Link::Attached,
                     STATUS_UNMAPPED => Link::Unmapped,
                     other => {
@@ -91,6 +130,12 @@ impl Tracker {
                     }
                 };
                 self.log(format!("reader: {value}"));
+            }
+            KEY_SAVE => {
+                // Empty on leaving a save: whether to start over depends on what comes next.
+                if let Some(save) = Save::decode(value) {
+                    self.enter(save);
+                }
             }
             KEY_SCENE => self.scene = value.to_owned(),
             KEY_CASTING => {
@@ -115,6 +160,20 @@ impl Tracker {
             _ => return false,
         }
         true
+    }
+
+    /// A save is being played again. Resuming the one that was left carries on; another slot, or
+    /// a new game (in a slot whose save was deleted, say), starts everything over. The scene and
+    /// the catches need nothing here: the reader reports the save's own straight after this.
+    fn enter(&mut self, save: Save) {
+        if save.new || self.slot.is_some_and(|slot| slot != save.slot) {
+            self.log(format!("save: slot {}, starting over", save.slot));
+            self.casts = 0;
+            self.marks = [0; FISH_COUNT];
+        } else {
+            self.log(format!("save: slot {}", save.slot));
+        }
+        self.slot = Some(save.slot);
     }
 
     /// The log's record of a run: each new fish, and whenever the whole picture changes (a
@@ -155,6 +214,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn catches_by_hand_bring_and_take_their_casts() {
+        let mut t = Tracker::new();
+        t.casts = 5;
+        t.mark(3);
+        t.mark(3);
+        t.mark(4);
+        assert_eq!((t.marks[3], t.marks[4], t.casts), (2, 1, 8));
+        t.unmark(3);
+        assert_eq!((t.marks[3], t.marks[4], t.casts), (0, 1, 6));
+        t.unmark(3);
+        assert_eq!(t.casts, 6);
+        t.unmark_all();
+        assert_eq!((t.marks[4], t.casts), (0, 5));
+        // Reset in between: there is nothing left to take back.
+        t.mark(4);
+        t.casts = 0;
+        t.unmark(4);
+        assert_eq!(t.casts, 0);
+    }
+
+    #[test]
     fn a_cast_is_the_line_going_out() {
         let mut t = Tracker::new();
         // Already out when the tool starts: thrown before anyone was counting.
@@ -169,6 +249,54 @@ mod tests {
         t.set_variable(KEY_CASTING, "");
         t.set_variable(KEY_CASTING, "1");
         assert_eq!(t.casts, 2);
+    }
+
+    /// A tracker some way into a run on slot 2, back at the menu.
+    fn left_slot_2() -> Tracker {
+        let mut t = Tracker::new();
+        t.set_variable(KEY_SAVE, "2");
+        t.set_variable(KEY_STATUS, STATUS_ATTACHED);
+        t.set_variable(KEY_SCENE, "Greymoor_15");
+        t.set_variable(KEY_CAUGHT, &encode_caught(&[1; FISH_COUNT]));
+        t.set_variable(KEY_CASTING, "0");
+        t.set_variable(KEY_CASTING, "1");
+        t.set_variable(KEY_SAVE, "");
+        t.set_variable(KEY_STATUS, STATUS_MENU);
+        t.set_variable(KEY_CASTING, "");
+        t
+    }
+
+    #[test]
+    fn the_menu_keeps_the_tally() {
+        let t = left_slot_2();
+        assert_eq!(t.link, Link::Menu);
+        assert_eq!(t.caught, Some([1; FISH_COUNT]));
+        assert_eq!(t.scene, "Greymoor_15");
+        assert_eq!(t.casts, 1);
+    }
+
+    #[test]
+    fn resuming_the_same_save_carries_on() {
+        let mut t = left_slot_2();
+        t.set_variable(KEY_SAVE, "2");
+        assert_eq!(t.casts, 1);
+        // The game closed and started again in between.
+        t.set_variable(KEY_SAVE, "");
+        t.set_variable(KEY_STATUS, STATUS_WAITING);
+        assert_eq!(t.caught, Some([1; FISH_COUNT]));
+        t.set_variable(KEY_SAVE, "2");
+        assert_eq!(t.casts, 1);
+    }
+
+    #[test]
+    fn another_save_or_a_new_game_starts_over() {
+        for save in ["3", "3:new", "2:new"] {
+            let mut t = left_slot_2();
+            t.marks[0] = 1;
+            t.set_variable(KEY_SAVE, save);
+            assert_eq!(t.casts, 0, "{save}");
+            assert_eq!(t.marks[0], 0, "{save}");
+        }
     }
 
     #[test]

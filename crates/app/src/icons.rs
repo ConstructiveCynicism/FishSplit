@@ -1,73 +1,65 @@
-//! Fish pictures: the PNGs in `assets/icons`, built into the executable, each replaceable by a
-//! file the runner drops in an `icons` folder. A fish with neither shows its name.
+//! Fish pictures: the PNGs in `assets/icons`, built into the executable.
 //!
 //! A fish's picture is `<code name>.png` or `<journal name>.png` ("Spindle.png" or
-//! "Spindlefin.png"). The folders are `icons/` beside the settings file, then beside the exe.
-
-use std::{fs, path::PathBuf};
+//! "Spindlefin.png").
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use fish_data::{FISH, FISH_COUNT, Fish};
-
-use crate::config;
+use image::imageops::{self, FilterType};
 
 // `EMBEDDED`, written by build.rs.
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
 pub struct Icons {
     textures: [Option<TextureHandle>; FISH_COUNT],
-    pub loaded: usize,
+    /// The side, in pixels, of the cell the textures were made for.
+    side: u32,
 }
 
-/// The folders searched for replacements, in order.
-pub fn dirs() -> Vec<PathBuf> {
-    let beside_config = config::path().and_then(|p| Some(p.parent()?.join("icons")));
-    let beside_exe = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("icons")));
-    beside_config.into_iter().chain(beside_exe).collect()
+impl Default for Icons {
+    fn default() -> Self {
+        Self { textures: [const { None }; FISH_COUNT], side: 0 }
+    }
 }
 
-/// The PNG for a fish and where it came from: the runner's file if there is one, else the
-/// built-in picture.
-fn find(fish: &Fish, dirs: &[PathBuf]) -> Option<(String, Vec<u8>)> {
-    let names = [fish.id, fish.name];
-    let file =
-        dirs.iter().flat_map(|d| names.map(|n| d.join(format!("{n}.png")))).find(|p| p.is_file());
-    if let Some(path) = file {
-        // An unreadable replacement falls through to the built-in picture.
-        if let Ok(bytes) = fs::read(&path) {
-            return Some((path.display().to_string(), bytes));
+fn find(fish: &Fish) -> Option<&'static (&'static str, &'static [u8])> {
+    EMBEDDED.iter().find(|(stem, _)| [fish.id, fish.name].contains(stem))
+}
+
+/// A fish's picture, as large as fits a square of `side` pixels without stretching it. Resized
+/// here rather than while drawing: the graphics card looks at only a few of the picture's pixels
+/// for each one on screen, which leaves jagged edges when it shrinks a picture this much.
+fn picture(fish: &Fish, side: u32) -> Option<ColorImage> {
+    let (_, bytes) = find(fish)?;
+    let mut img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    // Weighted by alpha, or the unseen colour of transparent pixels bleeds into the edges.
+    for p in img.pixels_mut() {
+        let alpha = u16::from(p[3]);
+        for c in &mut p.0[..3] {
+            *c = (u16::from(*c) * alpha / 255) as u8;
         }
     }
-    let (stem, bytes) = EMBEDDED.iter().find(|(stem, _)| names.contains(stem))?;
-    Some((format!("built-in {stem}.png"), bytes.to_vec()))
+    let scale = side as f32 / img.width().max(img.height()) as f32;
+    let fitted = |length: u32| ((length as f32 * scale).round() as u32).max(1);
+    let (width, height) = (fitted(img.width()), fitted(img.height()));
+    let img = imageops::resize(&img, width, height, FilterType::CatmullRom);
+    Some(ColorImage::from_rgba_premultiplied([width as usize, height as usize], img.as_raw()))
 }
 
 impl Icons {
-    /// Loads what is there. A picture that does not decode goes to `log`; the fish then shows
-    /// its name.
-    pub fn load(ctx: &egui::Context, mut log: impl FnMut(String)) -> Self {
-        let dirs = dirs();
-        let mut loaded = 0;
-        let textures = std::array::from_fn(|i| {
-            let (origin, bytes) = find(&FISH[i], &dirs)?;
-            match image::load_from_memory(&bytes) {
-                Ok(img) => {
-                    let img = img.to_rgba8();
-                    let size = [img.width() as usize, img.height() as usize];
-                    let pixels = ColorImage::from_rgba_unmultiplied(size, img.as_raw());
-                    loaded += 1;
-                    // The game's art is drawn larger than a cell; smooth it on the way down.
-                    Some(ctx.load_texture(FISH[i].id, pixels, TextureOptions::LINEAR))
-                }
-                Err(e) => {
-                    log(format!("{origin}: {e}"));
-                    None
-                }
-            }
-        });
-        Self { textures, loaded }
+    /// Makes the pictures the right size for cells of `cell` points, if they are not already.
+    pub fn fit(&mut self, ctx: &egui::Context, cell: f32) {
+        let side = (cell * ctx.pixels_per_point()).round() as u32;
+        if side != self.side {
+            self.side = side;
+            self.textures = std::array::from_fn(|i| {
+                let picture = picture(&FISH[i], side)?;
+                Some(ctx.load_texture(FISH[i].id, picture, TextureOptions::LINEAR))
+            });
+        }
     }
 
+    /// `None` for a fish without a picture, which then shows its name.
     pub fn get(&self, fish: usize) -> Option<&TextureHandle> {
         self.textures[fish].as_ref()
     }
@@ -85,6 +77,14 @@ mod tests {
                 FISH.iter().any(|f| f.id == *stem || f.name == *stem),
                 "assets/icons/{stem}.png matches no fish id or name"
             );
+        }
+    }
+
+    #[test]
+    fn every_fish_has_a_picture() {
+        for fish in &FISH {
+            let picture = picture(fish, 41).unwrap_or_else(|| panic!("no picture: {}", fish.name));
+            assert_eq!(picture.resolution().into_iter().max(), Some(41), "{}", fish.name);
         }
     }
 }

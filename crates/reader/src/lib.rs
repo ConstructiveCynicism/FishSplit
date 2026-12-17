@@ -15,7 +15,7 @@ mod report;
 
 use asr::future::next_tick;
 use fish_data::protocol::{
-    STATUS_ATTACHED, STATUS_ATTACHING, STATUS_UNMAPPED, STATUS_WAITING, hello,
+    STATUS_ATTACHED, STATUS_ATTACHING, STATUS_MENU, STATUS_UNMAPPED, STATUS_WAITING, hello,
 };
 
 use crate::{game::Game, report::Report};
@@ -34,10 +34,11 @@ async fn main() {
     asr::timer::set_variable(fish_data::protocol::KEY_HELLO, &hello());
 
     let mut report = Report::new();
+    // Outside a save - on the menu, or with the game closed - the scene and the catches are left
+    // as last reported, so the tally stands until a save is entered.
     loop {
         report.status(STATUS_WAITING);
-        report.scene("");
-        report.caught(None);
+        report.save(None);
         report.casting(None);
 
         let process = game::wait_attach_process().await;
@@ -46,16 +47,45 @@ async fn main() {
             .until_closes(async {
                 let game = Game::wait_attach(&process).await;
                 let mut fish = fish::Catches::new();
+                let mut playing = false;
                 loop {
-                    let scene = game.scene_name().unwrap_or_default();
-                    report.scene(&scene);
-                    let caught = fish.read(&game, &scene);
-                    report.status(if fish::MAPPED { STATUS_ATTACHED } else { STATUS_UNMAPPED });
-                    report.caught(caught.as_ref());
-                    report.casting(game.casting());
+                    match game.in_save() {
+                        Some(true) => {
+                            if !playing && let Some(save) = game.save() {
+                                playing = true;
+                                report.save(Some(save));
+                            }
+                            if playing {
+                                report_play(&mut report, &game, &mut fish);
+                            }
+                        }
+                        Some(false) => {
+                            playing = false;
+                            fish.forget();
+                            report.save(None);
+                            report.status(STATUS_MENU);
+                            report.casting(None);
+                        }
+                        // The GameManager is missing for a moment; nothing is known to have changed.
+                        None => {}
+                    }
                     next_tick().await;
                 }
             })
             .await;
     }
+}
+
+fn report_play(report: &mut Report, game: &Game, fish: &mut fish::Catches) {
+    let scene = game.scene_name().unwrap_or_default();
+    let caught = fish.read(game, &scene);
+    // The save was left while it was being read: what came back is not the save's, and would
+    // stand for as long as the menu is up.
+    if game.in_save() != Some(true) {
+        return;
+    }
+    report.scene(&scene);
+    report.status(if fish::MAPPED { STATUS_ATTACHED } else { STATUS_UNMAPPED });
+    report.caught(caught.as_ref());
+    report.casting(game.casting());
 }

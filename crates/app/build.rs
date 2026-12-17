@@ -1,6 +1,8 @@
 //! Builds the memory reader for wasm32-unknown-unknown and hands its path to `main.rs`, which
 //! embeds it. `cargo run` therefore always runs the reader that is in the tree.
 //!
+//! Without the `memory` feature there is no reader, and none is built.
+//!
 //! FISHTALLY_READER_WASM=<path> skips the nested build and embeds that file instead.
 
 use std::{
@@ -23,12 +25,14 @@ fn main() {
         println!("cargo::rerun-if-changed={}", root.join(watched).display());
     }
 
-    let built = match env::var_os("FISHTALLY_READER_WASM") {
-        Some(path) => PathBuf::from(path),
-        None => build_reader(&root, &out_dir),
-    };
-    fs::copy(&built, &embedded)
-        .unwrap_or_else(|e| panic!("copying the reader from {}: {e}", built.display()));
+    if env::var_os("CARGO_FEATURE_MEMORY").is_some() {
+        let built = match env::var_os("FISHTALLY_READER_WASM") {
+            Some(path) => PathBuf::from(path),
+            None => build_reader(&root, &out_dir),
+        };
+        fs::copy(&built, &embedded)
+            .unwrap_or_else(|e| panic!("copying the reader from {}: {e}", built.display()));
+    }
 
     embed_icons(&root.join("assets/icons"), &out_dir);
 }

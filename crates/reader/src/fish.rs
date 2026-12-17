@@ -101,6 +101,12 @@ impl Catches {
         Some(counts)
     }
 
+    /// Starts afresh with the next save: what was held must not carry into it, and it may well
+    /// open in the scene the last one was left in.
+    pub fn forget(&mut self) {
+        self.last = None;
+    }
+
     fn read_now(&mut self, game: &Game) -> Option<[u32; FISH_COUNT]> {
         let (carried_at, carried_offsets) = self.carried.locate(game)?;
         let (board_at, board_offsets) = self.deposited.locate(game)?;
@@ -158,8 +164,8 @@ impl Catches {
 
     /// Handing fish in at the board empties the inventory first and marks them deposited one
     /// at a time as the board animates, so for a moment a caught fish is in neither record.
-    /// A fish therefore stays caught until the scene changes. Loading another save always
-    /// passes through the menu, so this never carries a catch from one save into another.
+    /// A fish therefore stays caught until the scene changes, or the save is left
+    /// ([`forget`](Self::forget)).
     fn hold(&self, counts: &mut [u32; FISH_COUNT], scene: &str) {
         if let Some((last, last_scene)) = &self.last
             && last_scene == scene

@@ -8,22 +8,19 @@ use std::{
     },
 };
 
-use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, FontId, Layout, Rect, RichText, Sense, Ui, Vec2,
-};
+use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Rect, RichText, Sense, Ui, Vec2};
 use fish_data::{FISH, FISH_COUNT, Fish, GROUPS, fish_in_group};
 use livesplit_hotkey::Hotkey;
 
 use crate::{
-    Source, VERSION,
+    BUILD, MEMORY, Source, VERSION,
     color::Rgb,
     config::{self, Config},
     fonts,
     hotkeys::Bindings,
-    icons::{self, Icons},
+    icons::Icons,
     logfile,
-    source::{self, Notify},
-    state::{Link, Shared, Tracker},
+    state::{Link, Notify, Shared, Tracker},
     view::{Action, Mode},
 };
 
@@ -31,7 +28,18 @@ use crate::{
 const NAME_MARGIN: f32 = 3.0;
 /// Below this a name is unreadable whatever is done; small cells are for pictures.
 const MIN_NAME_SIZE: f32 = 4.0;
+/// The top strip: the dot's square, the space between its items, and at either end.
+const DOT_SIZE: f32 = 14.0;
+const STRIP_GAP: f32 = 8.0;
+const STRIP_MARGIN: i8 = 4;
+/// No wider than the strip's margin, or the window's edge would cut it.
+const MAX_OUTLINE: f32 = STRIP_MARGIN as f32;
 const CONNECTED: Color32 = Color32::from_rgb(60, 200, 100);
+/// The game is up, but no save is being played.
+const IN_MENU: Color32 = Color32::from_rgb(240, 200, 50);
+#[cfg(not(feature = "memory"))]
+/// This build does not look for the game. The dot is still the way into Settings.
+const BY_HAND: Color32 = Color32::from_rgb(140, 145, 155);
 const DISCONNECTED: Color32 = Color32::from_rgb(225, 60, 60);
 
 pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
@@ -40,6 +48,8 @@ pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Silksong Fish Tally")
+            // Whether a window can be see-through is settled when it is made, so it always can.
+            .with_transparent(true)
             .with_inner_size([780.0, 600.0])
             .with_min_inner_size([16.0, 16.0]),
         ..Default::default()
@@ -50,10 +60,48 @@ pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
         "Silksong Fish Tally",
         options,
         Box::new(move |cc| {
+            #[cfg(windows)]
+            {
+                square_corners(cc);
+                clear_behind(cc);
+            }
             Ok(Box::new(App::new(&cc.egui_ctx, config, warning, source, settings_open)))
         }),
     )
     .map_err(|e| format!("opening the window: {e}"))
+}
+
+/// Windows 11 rounds a window's corners, which cuts into the cells there: the grid runs right to
+/// the window's edge. Windows 10 has square ones and ignores this.
+#[cfg(windows)]
+fn square_corners(cc: &eframe::CreationContext) {
+    use winit::platform::windows::{CornerPreference, WindowExtWindows};
+    if let Some(window) = cc.winit_window() {
+        window.set_corner_preference(CornerPreference::DoNotRound);
+    }
+}
+
+/// Keeps the window see-through where nothing is drawn. Windows has a picture of its own behind
+/// the renderer's, which nothing here draws to and which starts out white. On a window made
+/// transparent, black there is nothing at all, so that is what Windows is told to clear it to.
+#[cfg(windows)]
+fn clear_behind(cc: &eframe::CreationContext) {
+    use windows_sys::Win32::{
+        Graphics::Gdi::{BLACK_BRUSH, GetStockObject, InvalidateRect},
+        UI::WindowsAndMessaging::{GCLP_HBRBACKGROUND, SetClassLongPtrW},
+    };
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Some(window) = cc.winit_window() else { return };
+    let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
+        return;
+    };
+    let hwnd = handle.hwnd.get() as *mut std::ffi::c_void;
+    // SAFETY: the window is alive, as `window` holds it, and belongs to this thread. A stock
+    // brush is never freed.
+    unsafe {
+        SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, GetStockObject(BLACK_BRUSH) as isize);
+        InvalidateRect(hwnd, std::ptr::null(), 1);
+    }
 }
 
 /// Left to itself the renderer also asks Vulkan and OpenGL what they offer before it picks, and
@@ -63,6 +111,9 @@ pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
 fn direct3d_only(options: &mut eframe::NativeOptions) {
     use eframe::egui_wgpu::{WgpuSetup, wgpu};
     if let WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        // The default way of putting a picture on the window cannot be see-through.
+        setup.instance_descriptor.backend_options.dx12.presentation_system =
+            wgpu::Dx12SwapchainKind::DxgiFromVisual;
         setup.instance_descriptor.backends = wgpu::Backends::DX12.with_env();
         // The default sets memory aside in large blocks for speed; this draws 60 pictures.
         let describe = setup.device_descriptor.clone();
@@ -79,6 +130,7 @@ struct Snapshot {
     link: Link,
     scene: String,
     caught: Option<[u32; FISH_COUNT]>,
+    marks: [u32; FISH_COUNT],
     casts: u32,
 }
 
@@ -97,13 +149,15 @@ struct App {
     font_filter: String,
     /// Why the chosen font is not in use, if it is not.
     font_problem: Option<String>,
-    /// The size fish names are drawn at, and the settings it was worked out for.
-    name_fit: Option<((f32, f32, String), f32)>,
+    /// The size fish names are drawn at, and the cell size and font it was worked out for.
+    name_fit: Option<((f32, String), f32)>,
     /// Keeps the window the size of its contents.
     fit: WindowFit,
-    /// Fish marked by clicking. Only used while the reader has no catches to report.
-    marks: [bool; FISH_COUNT],
     settings_open: bool,
+    /// A right-click this frame went to a fish, and is not for Settings.
+    cleared_fish: bool,
+    /// The cells drawn this frame, which the window's background is left out from behind.
+    cell_rects: Vec<Rect>,
     /// The text in each hotkey field, which may not be a valid hotkey while it is typed.
     hotkey_text: BTreeMap<String, String>,
 }
@@ -125,8 +179,14 @@ impl App {
             Arc::new(move || ctx.request_repaint())
         };
         match source {
-            Source::Game(wasm) => source::spawn_reader(wasm, shared.clone(), notify.clone()),
-            Source::Demo => source::spawn_demo(shared.clone(), notify.clone()),
+            #[cfg(feature = "memory")]
+            Source::Game(wasm) => {
+                crate::source::spawn_reader(wasm, shared.clone(), notify.clone());
+            }
+            #[cfg(feature = "memory")]
+            Source::Demo => crate::source::spawn_demo(shared.clone(), notify.clone()),
+            #[cfg(not(feature = "memory"))]
+            Source::Hand => shared.lock().unwrap().link = Link::Hand,
         }
         let (actions_tx, actions_rx) = mpsc::channel();
         let mut bindings = Bindings::new();
@@ -134,7 +194,6 @@ impl App {
         apply_window_level(ctx, config.view.always_on_top);
 
         ctx.set_visuals(egui::Visuals::dark());
-        let icons = Icons::load(ctx, |line| shared.lock().unwrap().log(line));
         let mut system_fonts = None;
         let font_problem = fonts::apply(ctx, &config.view.text.font, &mut system_fonts).err();
 
@@ -146,26 +205,34 @@ impl App {
             actions_tx,
             actions_rx,
             bindings,
-            icons,
+            icons: Icons::default(),
             system_fonts,
             font_filter: String::new(),
             font_problem,
             name_fit: None,
             fit: WindowFit::default(),
-            marks: [false; FISH_COUNT],
             settings_open,
+            cleared_fish: false,
+            cell_rects: Vec::new(),
             hotkey_text: BTreeMap::new(),
         }
     }
 
     fn snapshot(&self) -> Snapshot {
         let t = self.shared.lock().unwrap();
-        Snapshot { link: t.link.clone(), scene: t.scene.clone(), caught: t.caught, casts: t.casts }
+        Snapshot {
+            link: t.link.clone(),
+            scene: t.scene.clone(),
+            caught: t.caught,
+            marks: t.marks,
+            casts: t.casts,
+        }
     }
 
     fn act(&mut self, action: Action) {
         match action {
-            Action::ClearMarks => self.marks = [false; FISH_COUNT],
+            Action::ClearMarks => self.shared.lock().unwrap().unmark_all(),
+            Action::AddCast => self.shared.lock().unwrap().casts += 1,
             Action::ResetCasts => self.shared.lock().unwrap().casts = 0,
             other => self.config.view.apply(other),
         }
@@ -175,7 +242,7 @@ impl App {
     fn count(&self, snap: &Snapshot, fish: usize) -> u32 {
         match &snap.caught {
             Some(counts) => counts[fish],
-            None => self.marks[fish] as u32,
+            None => snap.marks[fish],
         }
     }
 
@@ -200,51 +267,103 @@ impl App {
         self.saved = self.config.clone();
     }
 
-    /// The strip along the top: a dot (green = game connected, red = not), the room, and the
+    /// The strip along the top: a dot (green = in a save, yellow = at the menu, red = no game), the room, and the
     /// counts. No status wording - what is going on is in the log file. Returns whether the dot
-    /// was clicked, which opens Settings.
-    fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) -> bool {
-        let (view, colors, text) =
-            (&self.config.view, &self.config.view.colors, &self.config.view.text);
-        let font = FontId::new(text.counter_size, fonts::family());
-        ui.horizontal(|ui| {
-            let connected = matches!(snap.link, Link::Attached | Link::Unmapped | Link::Demo);
-            let (dot, response) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::click());
-            let color = if connected { CONNECTED } else { DISCONNECTED };
-            ui.painter().circle_filled(dot.center(), 5.0, color);
-            let clicked = response.clicked();
-            if view.show_room {
-                let room = RichText::new(&snap.scene).font(font.clone());
-                ui.label(room.color(colors.total_text.color()));
+    /// was clicked, which opens Settings, and the least width the strip can do with.
+    fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) -> (bool, f32) {
+        let (view, colors) = (&self.config.view, &self.config.view.colors);
+        // AVAILABLE and CAUGHT are about the room Hornet is in: of the fish its pools can give,
+        // how many are still needed and how many are already caught. TOTAL is everything caught.
+        let here = |i: &usize| FISH[*i].in_scene(&snap.scene);
+        let is_caught = |i: &usize| self.count(snap, *i) > 0;
+        let available = (0..FISH_COUNT).filter(here).filter(|i| !is_caught(i)).count();
+        let caught = (0..FISH_COUNT).filter(here).filter(is_caught).count();
+        let total = (0..FISH_COUNT).filter(is_caught).count();
+
+        let font = FontId::new(view.text.counter_size, fonts::family());
+        let lay_out = |text: String, color: Rgb| {
+            ui.painter().layout_no_wrap(text, font.clone(), color.color())
+        };
+        let mut counts = Vec::new();
+        for (shown, label, color) in [
+            (view.show_casts, format!("CASTS: {}", snap.casts), colors.casts_text),
+            (
+                MEMORY && view.show_available,
+                format!("AVAILABLE: {available}"),
+                colors.available_text,
+            ),
+            (MEMORY && view.show_caught, format!("CAUGHT: {caught}"), colors.caught_text),
+            (view.show_total, format!("TOTAL: {total}"), colors.total_text),
+        ] {
+            if shown {
+                counts.push(lay_out(label, color));
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                // AVAILABLE and CAUGHT are about the room Hornet is in: of the fish its pools
-                // can give, how many are still needed and how many are already caught.
-                // TOTAL is the whole journal.
-                let here = |i: &usize| FISH[*i].in_scene(&snap.scene);
-                let is_caught = |i: &usize| self.count(snap, *i) > 0;
-                let available = (0..FISH_COUNT).filter(here).filter(|i| !is_caught(i)).count();
-                let caught = (0..FISH_COUNT).filter(here).filter(is_caught).count();
-                let total = (0..FISH_COUNT).filter(is_caught).count();
-                // Laid out right to left, so the last count comes first.
-                let mut counts = Vec::new();
-                if view.show_counter {
-                    counts.extend([
-                        (format!("TOTAL: {total}/{FISH_COUNT}"), colors.total_text),
-                        (format!("CAUGHT: {caught}"), colors.caught_text),
-                        (format!("AVAILABLE: {available}"), colors.available_text),
-                    ]);
-                }
-                if view.show_casts {
-                    counts.push((format!("CASTS: {}", snap.casts), colors.casts_text));
-                }
-                for (label, color) in counts {
-                    ui.label(RichText::new(label).font(font.clone()).color(color.color()));
-                }
-            });
-            clicked
-        })
-        .inner
+        }
+        let goal = view
+            .show_total
+            .then(|| lay_out(format!("TOTAL: {total}/{}", view.total_goal), colors.total_text));
+
+        let room = (view.show_room && !snap.scene.is_empty())
+            .then(|| lay_out(snap.scene.clone(), colors.total_text));
+
+        let widths: Vec<f32> = counts.iter().map(|g| g.size().x).collect();
+        let fit = StripFit::new(
+            ui.available_width(),
+            room.as_ref().map(|g| g.size().x),
+            &widths,
+            goal.as_ref().map(|g| g.size().x),
+        );
+        if fit.goal
+            && let (Some(last), Some(goal)) = (counts.last_mut(), goal)
+        {
+            *last = goal;
+        }
+
+        let outline = Outline { width: view.text.outline, color: colors.outline.color() };
+        let row =
+            counts.iter().chain(&room).map(|g| g.size().y).fold(DOT_SIZE, f32::max) + outline.width;
+        let size = Vec2::new(ui.available_width(), row * fit.lines.len() as f32);
+        let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+
+        let dot = Rect::from_min_size(
+            area.min + Vec2::new(0.0, (row - DOT_SIZE) / 2.0),
+            Vec2::splat(DOT_SIZE),
+        );
+        let color = match snap.link {
+            Link::Attached | Link::Unmapped | Link::Demo => CONNECTED,
+            Link::Menu => IN_MENU,
+            #[cfg(not(feature = "memory"))]
+            Link::Hand => BY_HAND,
+            Link::Starting | Link::Waiting | Link::Attaching | Link::Failed(_) => DISCONNECTED,
+        };
+        // The outline reaches into the strip's margin.
+        let painter = ui.painter().with_clip_rect(area.expand(MAX_OUTLINE));
+        if outline.width > 0.0 {
+            painter.circle_filled(dot.center(), 5.0 + outline.width, outline.color);
+        }
+        painter.circle_filled(dot.center(), 5.0, color);
+        let clicked = ui.interact(dot, ui.scope_id().with("dot"), Sense::click()).clicked();
+
+        let paint = |galley: Arc<egui::Galley>, x: f32, line: usize| {
+            let y = area.top() + row * line as f32 + (row - galley.size().y) / 2.0;
+            outline.paint(&painter, egui::pos2(x, y), galley);
+        };
+        if fit.room
+            && let Some(room) = room
+        {
+            paint(room, dot.right() + STRIP_GAP, 0);
+        }
+        let mut counts = counts.into_iter();
+        for (n, &on_line) in fit.lines.iter().enumerate() {
+            let mut right = area.right();
+            let line: Vec<_> = counts.by_ref().take(on_line).collect();
+            for galley in line.into_iter().rev() {
+                right -= galley.size().x;
+                paint(galley, right, n);
+                right -= STRIP_GAP;
+            }
+        }
+        (clicked, fit.min_width)
     }
 
     /// The visible fish: one unbroken grid, or a headed grid per group. Returns the width of
@@ -254,9 +373,10 @@ impl App {
         let hide_caught = self.config.view.hide_caught;
         if !self.config.view.show_headers {
             // A fish is in several groups; in one grid it appears once.
+            let groups = self.config.view.visible_groups(&snap.scene);
             let mut fish = self.config.view.visible_fish(&snap.scene);
             fish.retain(|&i| !(hide_caught && self.count(snap, i) > 0));
-            return self.cells(ui, snap, &fish);
+            return self.cells(ui, snap, &fish, &groups);
         }
         let mut width: f32 = 0.0;
         for group in self.config.view.visible_groups(&snap.scene) {
@@ -269,30 +389,35 @@ impl App {
             }
             let total = fish_in_group(group).count();
             let caught = fish_in_group(group).filter(|&(i, _)| self.count(snap, i) > 0).count();
-            ui.label(
-                RichText::new(format!("{}  {caught}/{total}", GROUPS[group].name))
-                    .font(FontId::new(self.config.view.text.heading_size, fonts::family()))
-                    .color(self.config.view.colors.heading_text.color()),
+            let (text, colors) = (&self.config.view.text, &self.config.view.colors);
+            let outline = Outline { width: text.outline, color: colors.outline.color() };
+            let heading = ui.painter().layout(
+                format!("{}  {caught}/{total}", GROUPS[group].name),
+                FontId::new(text.heading_size, fonts::family()),
+                colors.heading_text.color(),
+                ui.available_width() - 2.0 * outline.width,
             );
-            width = width.max(self.cells(ui, snap, &fish));
+            let room = Vec2::new(2.0, 1.0) * outline.width;
+            let (area, _) = ui.allocate_exact_size(heading.size() + room, Sense::hover());
+            outline.paint(ui.painter(), area.min + room / 2.0, heading);
+            width = width.max(self.cells(ui, snap, &fish, &[group]));
         }
         width
     }
 
-    /// The one size every fish name is drawn at: the configured size, brought down until the
-    /// longest word of the longest name fits a cell's width and every name fits its height.
+    /// The one size every fish name is drawn at: a fifth of the cell, brought down until the longest
+    /// word of the longest name fits a cell's width and every name fits its height.
     /// One size for all keeps the grid even, and no name is ever broken inside a word.
     fn name_size(&mut self, ui: &Ui) -> f32 {
         let (view, text) = (&self.config.view, &self.config.view.text);
-        let key = (view.cell_size, text.name_size, text.font.clone());
+        let key = (view.cell_size, text.font.clone());
         if let Some((cached, size)) = &self.name_fit
             && *cached == key
         {
             return *size;
         }
         let room = view.cell_size - 2.0 * NAME_MARGIN;
-        let start = if text.name_size > 0.0 { text.name_size } else { view.cell_size / 5.0 }
-            .clamp(MIN_NAME_SIZE, 40.0);
+        let start = (view.cell_size / 5.0).clamp(MIN_NAME_SIZE, 40.0);
         let painter = ui.painter();
         let font = |size: f32| FontId::new(size, fonts::family());
         let widest = FISH
@@ -317,14 +442,19 @@ impl App {
     }
 
     /// Square cells, left to right and wrapping, for the fish at these table indices.
-    /// Returns the grid's width.
-    fn cells(&mut self, ui: &mut Ui, snap: &Snapshot, fish: &[usize]) -> f32 {
+    /// Returns the width the window should have for it: the grid's own, or a full row's when the
+    /// view follows the room. Otherwise a room with one fish would shrink the window to one cell,
+    /// and on fit-to-window it would then stay that narrow.
+    fn cells(&mut self, ui: &mut Ui, snap: &Snapshot, fish: &[usize], groups: &[usize]) -> f32 {
         if fish.is_empty() {
             return 0.0;
         }
         let name_size = self.name_size(ui);
+        self.icons.fit(ui.ctx(), self.config.view.cell_size);
         let view = &self.config.view;
         let (cell, gap, colors) = (view.cell_size, view.gap, view.colors.clone());
+        let (show_dupes, dupes_size) = (view.show_dupes, view.text.dupes_size);
+        let outline = view.text.outline;
         let pitch = cell + gap;
         let columns = match view.columns {
             // The hair's breadth is for a window already fitted to a whole number of cells.
@@ -334,44 +464,72 @@ impl App {
         let rows = fish.len().div_ceil(columns);
         let size =
             Vec2::new(columns.min(fish.len()) as f32 * pitch - gap, rows as f32 * pitch - gap);
-        let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+        // One widget for the whole grid: with group headings the same fish is drawn in several
+        // grids, so a widget per fish would give several the same id.
+        let (area, response) = ui.allocate_exact_size(size, Sense::click());
+        let pointer = response.interact_pointer_pos();
+        let clicked = response.clicked().then_some(pointer).flatten();
+        let right_clicked = response.secondary_clicked().then_some(pointer).flatten();
 
         for (n, &i) in fish.iter().enumerate() {
             let offset = Vec2::new((n % columns) as f32 * pitch, (n / columns) as f32 * pitch);
             let rect = Rect::from_min_size(area.min + offset, Vec2::splat(cell));
-            let response = ui.interact(rect, ui.scope_id().with(("fish", i)), Sense::click());
             let count = self.count(snap, i);
-            let fill = if count > 0 {
-                colors.caught
+            let view = &self.config.view;
+            let (fill, paint) = if count > 0 {
+                (colors.caught, colors.caught.color())
             } else if FISH[i].in_scene(&snap.scene) {
-                colors.here
+                (colors.here, colors.here.color())
             } else {
-                colors.needed
+                let needed = view.needed_cell(i, groups);
+                (needed, view.see_through(needed))
             };
             if ui.is_rect_visible(rect) {
-                paint_cell(ui, rect, &FISH[i], self.icons.get(i), fill, count, name_size);
+                ui.painter().rect_filled(rect, CornerRadius::ZERO, paint);
+                self.cell_rects.push(rect);
+                paint_cell(ui, rect, &FISH[i], self.icons.get(i), fill, name_size);
+                if show_dupes && count > 1 {
+                    paint_dupes(ui, rect, fill, count, dupes_size, outline);
+                }
             }
-            if response.clicked() && snap.caught.is_none() {
-                self.marks[i] = !self.marks[i];
+            let on_this = |at: Option<egui::Pos2>| at.is_some_and(|at| rect.contains(at));
+            if snap.caught.is_none() && on_this(clicked) {
+                self.shared.lock().unwrap().mark(i);
+            }
+            // With nothing to clear it opens Settings if that is the only way in, and otherwise
+            // does nothing: one right-click too many should not open a window mid-run.
+            let only_way_in = !self.config.view.show_status;
+            if snap.caught.is_none() && on_this(right_clicked) && (count > 0 || !only_way_in) {
+                self.shared.lock().unwrap().unmark(i);
+                self.cleared_fish = true;
             }
         }
-        size.x
+        if self.config.view.follows_room() { columns as f32 * pitch - gap } else { size.x }
     }
 
     fn settings(&mut self, ui: &mut Ui) {
         let view = &mut self.config.view;
         ui.horizontal(|ui| {
             ui.label("Show");
-            for (mode, label) in [
-                (Mode::All, "All 60"),
-                (Mode::Selected, "Ticked groups"),
-                (Mode::Single, "One group"),
+            for (mode, label, hint) in [
+                (Mode::All, "All", "Every ticked group"),
+                (Mode::Single, "Single", "One group; the next/previous group hotkeys change it"),
             ] {
-                if ui.selectable_label(view.mode == mode, label).clicked() {
-                    view.set_mode(mode);
-                }
+                ui.selectable_value(&mut view.mode, mode, label).on_hover_text(hint);
             }
         });
+        if MEMORY {
+            ui.add_enabled_ui(view.mode == Mode::All, |ui| {
+                ui.checkbox(&mut view.only_room, "Show only the current room (its ticked groups)");
+            });
+        } else {
+            ui.horizontal(|ui| {
+                ui.label("Click a fish for each catch (adds a cast); right-click to clear it.");
+                if ui.button("Clear all").clicked() {
+                    self.shared.lock().unwrap().unmark_all();
+                }
+            });
+        }
         ui.checkbox(&mut view.hide_caught, "Hide fish once caught");
         ui.checkbox(&mut view.show_headers, "Group headings (each group on its own rows)");
         ui.checkbox(
@@ -379,8 +537,16 @@ impl App {
             "Status bar (right-click the window for settings when hidden)",
         );
         ui.add_enabled_ui(view.show_status, |ui| {
-            ui.checkbox(&mut view.show_room, "Room name");
-            ui.checkbox(&mut view.show_counter, "AVAILABLE / CAUGHT / TOTAL");
+            // These are about the room Hornet is in, which only the game can say.
+            if MEMORY {
+                ui.checkbox(&mut view.show_room, "Room name");
+                ui.checkbox(&mut view.show_available, "AVAILABLE (this room, still needed)");
+                ui.checkbox(&mut view.show_caught, "CAUGHT (this room, already caught)");
+            }
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut view.show_total, "TOTAL (everything caught), out of");
+                ui.add(egui::DragValue::new(&mut view.total_goal).range(1..=999));
+            });
             ui.horizontal(|ui| {
                 ui.checkbox(&mut view.show_casts, "CASTS (times the line has been thrown)");
                 if ui.button("Reset").clicked() {
@@ -388,6 +554,7 @@ impl App {
                 }
             });
         });
+        ui.checkbox(&mut view.show_dupes, "Dupe counter (x2 on a fish caught more than once)");
         ui.checkbox(&mut view.always_on_top, "Always on top");
 
         ui.separator();
@@ -408,12 +575,22 @@ impl App {
                 ("TOTAL text", &mut view.colors.total_text),
                 ("CASTS text", &mut view.colors.casts_text),
                 ("Group heading text", &mut view.colors.heading_text),
+                ("Text outline", &mut view.colors.outline),
             ] {
                 ui.label(label);
                 ui.color_edit_button_srgb(&mut color.0);
                 ui.end_row();
             }
         });
+        ui.add(
+            egui::Slider::new(&mut view.transparency, 0..=100)
+                .suffix("%")
+                .text("Background transparency"),
+        );
+        ui.checkbox(
+            &mut view.area_theme,
+            "Area theme (fish not caught have the colour of their area)",
+        );
 
         ui.separator();
         ui.label(RichText::new("Text").strong());
@@ -440,20 +617,18 @@ impl App {
         if let Some(problem) = &self.font_problem {
             ui.colored_label(Color32::LIGHT_RED, problem);
         }
-        ui.add(
-            egui::Slider::new(&mut text.name_size, 0.0..=40.0)
-                .text("Largest fish name size (0 = auto)"),
-        );
-        ui.add(egui::Slider::new(&mut text.counter_size, 8.0..=48.0).text("Counter size"));
-        ui.add(egui::Slider::new(&mut text.heading_size, 8.0..=48.0).text("Heading size"));
-
-        ui.label(format!(
-            "{} of {FISH_COUNT} fish have a picture. To use your own, put <fish name>.png in:",
-            self.icons.loaded
-        ));
-        for dir in icons::dirs() {
-            ui.label(RichText::new(dir.display().to_string()).monospace().small());
+        for (size, label) in [
+            (&mut text.counter_size, "Font size: room name and counts"),
+            (&mut text.heading_size, "Font size: group headings"),
+            (&mut text.dupes_size, "Font size: dupe counter"),
+        ] {
+            ui.add(egui::Slider::new(size, 6.0..=72.0).text(label));
         }
+        ui.add(
+            egui::Slider::new(&mut text.outline, 0.0..=MAX_OUTLINE)
+                .step_by(0.5)
+                .text("Text outline (0 = none)"),
+        );
 
         ui.separator();
         ui.label(RichText::new("Global hotkeys").strong());
@@ -464,11 +639,10 @@ impl App {
         let keys = &mut self.config.hotkeys;
         egui::Grid::new("hotkeys").num_columns(2).show(ui, |ui| {
             for (id, label, slot) in [
-                ("toggle_all", "All 60 / groups", &mut keys.toggle_all),
                 ("next_group", "Next group", &mut keys.next_group),
                 ("prev_group", "Previous group", &mut keys.prev_group),
-                ("toggle_hide_caught", "Hide caught on/off", &mut keys.toggle_hide_caught),
                 ("clear_marks", "Clear click-marks", &mut keys.clear_marks),
+                ("add_cast", "Add one to the cast counter", &mut keys.add_cast),
                 ("reset_casts", "Reset the cast counter", &mut keys.reset_casts),
             ] {
                 ui.label(label);
@@ -482,38 +656,30 @@ impl App {
 
         ui.separator();
         ui.label(RichText::new("Groups").strong());
-        ui.label(
-            "The game's pool groups: pools that share a table of fish. Hover one for its rooms.",
-        );
-        ui.label("Ticked groups are the ones the \"Ticked groups\" view shows. A group's hotkey ticks or unticks it.");
-        egui::Grid::new("groups").num_columns(2).show(ui, |ui| {
-            for (group, info) in GROUPS.iter().enumerate() {
-                let id = info.id;
-                let mut ticked = self.config.view.is_selected(group);
-                if ui
-                    .checkbox(&mut ticked, info.name)
-                    .on_hover_text(info.scenes.join(", "))
-                    .changed()
-                {
-                    if ticked {
-                        self.config.view.selected.insert(id.to_owned());
-                    } else {
-                        self.config.view.selected.remove(id);
-                    }
+        ui.label("Toggle available groups. Hover a group to see its room codes.");
+        let view = &mut self.config.view;
+        ui.horizontal(|ui| {
+            for (label, ticked) in [("Tick all", true), ("Untick all", false)] {
+                if ui.button(label).clicked() {
+                    view.select_all(ticked);
                 }
-                let mut slot = self.config.hotkeys.groups.get(id).copied();
-                hotkey_field(ui, &mut self.hotkey_text, &format!("group:{id}"), &mut slot);
-                match slot {
-                    Some(key) => self.config.hotkeys.groups.insert(id.to_owned(), key),
-                    None => self.config.hotkeys.groups.remove(id),
-                };
-                ui.end_row();
             }
         });
+        for (group, info) in GROUPS.iter().enumerate() {
+            let mut ticked = view.is_selected(group);
+            let tick = ui.checkbox(&mut ticked, info.name).on_hover_text(info.scenes.join(", "));
+            if tick.changed() {
+                if ticked {
+                    view.selected.insert(info.id.to_owned());
+                } else {
+                    view.selected.remove(info.id);
+                }
+            }
+        }
 
         ui.separator();
         ui.collapsing("About", |ui| {
-            ui.label(format!("Silksong Fish Tally {VERSION}"));
+            ui.label(format!("Silksong Fish Tally {VERSION}{BUILD}"));
             for (what, path) in [("Settings", config::path()), ("Log", logfile::path())] {
                 if let Some(path) = path {
                     ui.label(format!("{what}: {}", path.display()));
@@ -524,6 +690,11 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// Nothing under the panels, which fill the window: what they let through is the desktop.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         while let Ok(action) = self.actions_rx.try_recv() {
             self.act(action);
@@ -531,34 +702,51 @@ impl eframe::App for App {
         let snap = self.snapshot();
         let ctx = ui.ctx().clone();
 
-        let fill = self.config.view.colors.background.color();
-        let mut strip_height = 0.0;
+        let view = &self.config.view;
+        let fill = view.see_through(view.colors.background);
+        let mut strip_size = Vec2::ZERO;
         if self.config.view.show_status {
-            let strip = egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(4, 2));
+            let strip = egui::Frame::new()
+                .fill(fill)
+                .inner_margin(egui::Margin::symmetric(STRIP_MARGIN, 2));
             let panel = egui::Panel::top("status")
                 .frame(strip)
                 .resizable(false)
                 .show_separator_line(false)
                 .show(ui, |ui| self.status_bar(ui, &snap));
-            strip_height = panel.response.rect.height();
-            self.settings_open |= panel.inner;
+            let (dot_clicked, min_width) = panel.inner;
+            strip_size =
+                Vec2::new(min_width + 2.0 * f32::from(STRIP_MARGIN), panel.response.rect.height());
+            self.settings_open |= dot_clicked;
         }
-        let background = egui::Frame::central_panel(ui.style()).fill(fill).inner_margin(0.0);
-        let central = egui::CentralPanel::default().frame(background).show(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.fish_grid(ui, &snap))
+        self.cleared_fish = false;
+        self.cell_rects.clear();
+        let central = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+            let (area, background) = (ui.max_rect(), ui.painter().add(egui::Shape::Noop));
+            let grid = egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| self.fish_grid(ui, &snap));
+            // Only around the cells: see-through cells on a see-through background would come out
+            // more solid than it.
+            let around = around(area, &self.cell_rects)
+                .into_iter()
+                .map(|rect| egui::Shape::rect_filled(rect, CornerRadius::ZERO, fill));
+            ui.painter().set(background, egui::Shape::Vec(around.collect()));
+            grid
         });
         // Read from the window's input, not a response: the cells take every click over the
         // grid, so a context menu on the panel behind them never opened.
-        if ui.input(|i| i.pointer.secondary_clicked()) {
+        if ui.input(|i| i.pointer.secondary_clicked()) && !self.cleared_fish {
             self.settings_open = true;
         }
         let grid = central.inner;
-        self.fit.update(&ctx, Vec2::new(grid.inner, strip_height + grid.content_size.y));
+        self.fit.update(&ctx, strip_size, Vec2::new(grid.inner, grid.content_size.y));
 
         // Its own window: the tally's is only as big as its cells.
         if self.settings_open {
             let window = egui::ViewportBuilder::default()
                 .with_title("Silksong Fish Tally - Settings")
+                .with_transparent(false)
                 .with_inner_size([440.0, 680.0]);
             ctx.show_viewport_immediate(
                 egui::ViewportId::from_hash_of("settings"),
@@ -578,8 +766,88 @@ impl eframe::App for App {
     }
 }
 
+/// The parts of `area` outside all of `holes`, which do not overlap each other.
+fn around(area: Rect, holes: &[Rect]) -> Vec<Rect> {
+    let mut edges = vec![area.top(), area.bottom()];
+    edges.extend(holes.iter().flat_map(|h| [h.top(), h.bottom()]));
+    edges.retain(|&y| area.y_range().contains(y));
+    edges.sort_by(f32::total_cmp);
+    edges.dedup();
+    let mut parts = Vec::new();
+    // Between two edges next to each other, every hole is there from top to bottom or not at all.
+    for band in edges.windows(2) {
+        let (top, bottom) = (band[0], band[1]);
+        let mut row: Vec<_> =
+            holes.iter().filter(|h| h.top() <= top && h.bottom() >= bottom).collect();
+        row.sort_by(|a, b| a.left().total_cmp(&b.left()));
+        let mut left = area.left();
+        let ends = row.iter().map(|h| (h.left(), h.right()));
+        for (start, end) in ends.chain([(area.right(), area.right())]) {
+            if start.min(area.right()) > left {
+                let corner = egui::pos2(start.min(area.right()), bottom);
+                parts.push(Rect::from_min_max(egui::pos2(left, top), corner));
+            }
+            left = left.max(end);
+        }
+    }
+    parts
+}
+
+/// What of the top strip there is room for. When it does not all fit on one line, things go in
+/// this order: what TOTAL counts up to (it never changes), the room name, and then the counts
+/// take more lines. A single count is never cut: the window has to be `min_width` for it.
+#[derive(Debug, PartialEq)]
+struct StripFit {
+    goal: bool,
+    room: bool,
+    /// How many counts are on each line. Always at least one line, for the dot.
+    lines: Vec<usize>,
+    min_width: f32,
+}
+
+impl StripFit {
+    /// Widths of the room name, of each count, and of the last count (TOTAL) with its goal.
+    fn new(available: f32, room: Option<f32>, counts: &[f32], goal: Option<f32>) -> Self {
+        // A window sized for this very text can come out a fraction narrower.
+        let fits = |width: f32| width <= available + 0.5;
+        let spaced = |widths: &[f32]| widths.iter().map(|w| STRIP_GAP + w).sum::<f32>();
+        // The first line starts with the dot; every other starts with a count.
+        let min_width = counts
+            .iter()
+            .enumerate()
+            .map(|(n, w)| if n == 0 { DOT_SIZE + STRIP_GAP + w } else { *w })
+            .fold(DOT_SIZE, f32::max)
+            .ceil();
+
+        let short = DOT_SIZE + spaced(counts);
+        let room_width = room.map_or(0.0, |w| STRIP_GAP + w);
+        let goal_width = goal.zip(counts.last()).map_or(0.0, |(with, without)| with - without);
+        let one_line = |goal, room| Self { goal, room, lines: vec![counts.len()], min_width };
+        if fits(short + room_width + goal_width) {
+            return one_line(goal.is_some(), room.is_some());
+        }
+        if fits(short + room_width) {
+            return one_line(false, room.is_some());
+        }
+
+        let mut lines = Vec::new();
+        let (mut start, mut used) = (0, DOT_SIZE);
+        for (n, width) in counts.iter().enumerate() {
+            if n > start && !fits(used + STRIP_GAP + width) {
+                lines.push(n - start);
+                (start, used) = (n, *width);
+            } else {
+                used += STRIP_GAP + width;
+            }
+        }
+        lines.push(counts.len() - start);
+        Self { goal: false, room: false, lines, min_width }
+    }
+}
+
 /// Sizes the window to its contents: exactly the grid's width and the strip plus the rows'
-/// height, so no background shows beside or below the cells.
+/// height, so no background shows beside or below the cells. Only a count in the strip that is
+/// wider than the grid makes the window wider than it.
 ///
 /// With "cells per row" on fit-to-window the grid follows the window's width, so this snaps
 /// the window to a whole number of cells once a resize has come to rest - never during one,
@@ -596,7 +864,8 @@ impl WindowFit {
     /// How long the window must hold a size before it is adjusted.
     const REST: f64 = 0.2;
 
-    fn update(&mut self, ctx: &egui::Context, content: Vec2) {
+    /// `strip` is the top strip's least width and its height.
+    fn update(&mut self, ctx: &egui::Context, strip: Vec2, grid: Vec2) {
         let (now, current, monitor) =
             ctx.input(|i| (i.time, i.content_rect().size(), i.viewport().monitor_size));
         if current != self.seen {
@@ -604,7 +873,8 @@ impl WindowFit {
             self.asked = None;
         }
         // Nothing to show (no fish in this view) keeps the width it had.
-        let mut wanted = Vec2::new(if content.x > 0.0 { content.x } else { current.x }, content.y);
+        let width = if grid.x > 0.0 { grid.x } else { current.x };
+        let mut wanted = Vec2::new(width.max(strip.x), strip.y + grid.y);
         if let Some(monitor) = monitor {
             wanted = wanted.min(monitor * 0.9);
         }
@@ -626,23 +896,24 @@ fn apply_window_level(ctx: &egui::Context, on_top: bool) {
     ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
 }
 
-/// One fish's cell: the state colour, then its picture, or its name when there is no picture.
+/// What is in one fish's cell, over the state colour `fill`: its picture, or its name when there is no picture.
 fn paint_cell(
     ui: &Ui,
     rect: Rect,
     fish: &Fish,
     icon: Option<&egui::TextureHandle>,
     fill: Rgb,
-    count: u32,
     name_size: f32,
 ) {
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    painter.rect_filled(rect, CornerRadius::ZERO, fill.color());
     match icon {
         Some(icon) => {
-            // Fitted inside the square without stretching.
-            let scale = (rect.size() / icon.resolution_vec2()).min_elem();
-            let fitted = Rect::from_center_size(rect.center(), icon.resolution_vec2() * scale);
+            // Already the size of the cell (`Icons::fit`): drawn pixel for pixel, on whole ones.
+            let scale = ui.ctx().pixels_per_point();
+            let size = icon.resolution_vec2() / scale;
+            let corner = rect.center() - size / 2.0;
+            let corner = (corner.to_vec2() * scale).round().to_pos2() / scale;
+            let fitted = Rect::from_min_size(corner, size);
             let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
             painter.image(icon.id(), fitted, uv, Color32::WHITE);
         }
@@ -660,15 +931,51 @@ fn paint_cell(
             painter.galley(egui::pos2(rect.center().x, top), galley, fill.text());
         }
     }
-    if count > 1 {
-        painter.text(
-            rect.right_bottom() - Vec2::splat(2.0),
-            Align2::RIGHT_BOTTOM,
-            format!("x{count}"),
-            FontId::new(10.0, fonts::family()),
-            fill.text(),
-        );
+}
+
+/// The "x2" in the corner of a fish caught more than once.
+fn paint_dupes(ui: &Ui, rect: Rect, fill: Rgb, count: u32, size: f32, outline: f32) {
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    let font = FontId::new(size, fonts::family());
+    let galley = painter.layout_no_wrap(format!("x{count}"), font, fill.text());
+    // The text is black or white to suit the cell, so the outline is the other one: it is the
+    // picture behind that this has to stand out from, not a keyed background.
+    let color = if fill.text() == Color32::BLACK { Color32::WHITE } else { Color32::BLACK };
+    let pos = rect.right_bottom() - Vec2::splat(2.0) - galley.size();
+    Outline { width: outline, color }.paint(&painter, pos, galley);
+}
+
+/// A line around text, `width` thick; 0 for none.
+#[derive(Clone, Copy)]
+struct Outline {
+    width: f32,
+    color: Color32,
+}
+
+impl Outline {
+    /// The text with its outline: copies of it in the outline's colour, shifted to every whole
+    /// pixel within `width` and drawn under it.
+    ///
+    /// Text is drawn at whole pixels, each copy rounded on its own. Left to that, the outline
+    /// comes out thicker on one side, so the text is put on a pixel first and every copy a whole
+    /// number of pixels from it.
+    fn paint(self, painter: &egui::Painter, pos: egui::Pos2, galley: Arc<egui::Galley>) {
+        let scale = painter.ctx().pixels_per_point();
+        let pos = (pos.to_vec2() * scale).round().to_pos2() / scale;
+        for offset in outline_offsets(self.width * scale) {
+            let at = pos + offset / scale;
+            painter.galley_with_override_text_color(at, galley.clone(), self.color);
+        }
+        painter.galley(pos, galley, self.color);
     }
+}
+
+/// Every whole-pixel step from the middle of a circle to within `radius` pixels of it.
+fn outline_offsets(radius: f32) -> impl Iterator<Item = Vec2> {
+    let reach = radius.floor() as i32;
+    (-reach..=reach)
+        .flat_map(move |y| (-reach..=reach).map(move |x| Vec2::new(x as f32, y as f32)))
+        .filter(move |offset| *offset != Vec2::ZERO && offset.length() <= radius)
 }
 
 /// A text field for a hotkey. `slot` changes only when the text is empty or a valid hotkey; the
@@ -695,5 +1002,308 @@ fn hotkey_field(
         } else if let Ok(key) = text.parse() {
             *slot = Some(key);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eframe::egui::{Shape, epaint::ClippedShape};
+
+    use super::*;
+
+    /// An app with nothing running behind it: no reader, no hotkey hook.
+    fn app(ctx: &egui::Context) -> App {
+        fonts::apply(ctx, "", &mut None).unwrap();
+        let (actions_tx, actions_rx) = mpsc::channel();
+        let mut config = Config::default();
+        // An outline is many copies of the text, which the tests read back.
+        config.view.text.outline = 0.0;
+        App {
+            config,
+            saved: Config::default(),
+            shared: Tracker::shared(),
+            notify: Arc::new(|| {}),
+            actions_tx,
+            actions_rx,
+            bindings: Bindings::default(),
+            icons: Icons::default(),
+            system_fonts: None,
+            font_filter: String::new(),
+            font_problem: None,
+            name_fit: None,
+            fit: WindowFit::default(),
+            settings_open: false,
+            cleared_fish: false,
+            cell_rects: Vec::new(),
+            hotkey_text: BTreeMap::new(),
+        }
+    }
+
+    fn texts(shapes: &[ClippedShape]) -> Vec<String> {
+        fn walk(shape: &Shape, out: &mut Vec<String>) {
+            match shape {
+                Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+                Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        shapes.iter().for_each(|s| walk(&s.shape, &mut out));
+        out
+    }
+
+    /// Draws a few frames and returns the text on the last one. The screen is tall enough that
+    /// nothing is scrolled out of sight.
+    fn draw(ctx: &egui::Context, mut contents: impl FnMut(&mut Ui)) -> Vec<String> {
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 20_000.0));
+        let mut last = Vec::new();
+        for _ in 0..3 {
+            let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let mut output = ctx.run_ui(input, &mut contents);
+            last = texts(&output.shapes);
+            // egui panics if these are dropped unhandled.
+            output.textures_delta.clear();
+            // Debug builds of egui draw this over two widgets that share an id.
+            let clash = last.iter().find(|t| t.contains("use of widget ID"));
+            assert_eq!(clash, None);
+        }
+        last
+    }
+
+    /// A fish is in several groups, so with headings on it is drawn several times.
+    #[test]
+    fn group_headings_draw_without_id_clashes() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        app.config.view.show_headers = true;
+        let snap = app.snapshot();
+        let shown = draw(&ctx, |ui| {
+            app.fish_grid(ui, &snap);
+        });
+        for group in &GROUPS {
+            assert!(shown.iter().any(|t| t.starts_with(group.name)), "no {} heading", group.name);
+        }
+    }
+
+    #[cfg(feature = "memory")]
+    #[test]
+    fn following_the_room_keeps_the_window_width() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let snap = app.snapshot();
+        let width = |app: &mut App| {
+            let mut width = 0.0;
+            draw(&ctx, |ui| width = app.cells(ui, &snap, &[0], &[]));
+            width
+        };
+        let cell = app.config.view.cell_size;
+        app.config.view.columns = 5;
+        assert_eq!(width(&mut app), cell);
+        app.config.view.only_room = true;
+        assert_eq!(width(&mut app), 5.0 * cell);
+    }
+
+    #[test]
+    fn settings_draw_without_id_clashes() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        app.config.view.area_theme = true;
+        draw(&ctx, |ui| app.settings(ui));
+    }
+
+    #[test]
+    fn the_background_fills_what_the_cells_leave() {
+        let rect =
+            |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(egui::pos2(x, y), Vec2::new(w, h));
+        let area = rect(0.0, 0.0, 10.0, 10.0);
+        assert_eq!(around(area, &[]), [area]);
+        assert!(around(area, &[area]).is_empty());
+        // A row of two cells with a gap, and one scrolled half out of the top.
+        let cells = [rect(0.0, 4.0, 4.0, 4.0), rect(5.0, 4.0, 4.0, 4.0), rect(0.0, -2.0, 4.0, 4.0)];
+        let parts = around(area, &cells);
+        let size: f32 = parts.iter().map(|r| r.area()).sum();
+        assert_eq!(size, 100.0 - 16.0 - 16.0 - 8.0);
+        for part in &parts {
+            assert!(cells.iter().all(|c| !c.intersect(*part).is_positive()), "{part:?}");
+        }
+    }
+
+    #[cfg(feature = "memory")]
+    #[test]
+    fn each_count_can_be_turned_off_and_the_total_changed() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let snap = app.snapshot();
+        let strip = |app: &mut App| {
+            let mut shown = draw(&ctx, |ui| {
+                app.status_bar(ui, &snap);
+            });
+            shown.retain(|t| !t.is_empty());
+            shown
+        };
+        app.config.view.total_goal = 45;
+        assert_eq!(strip(&mut app), ["TOTAL: 0/45", "CAUGHT: 0", "AVAILABLE: 0"]);
+        app.config.view.show_total = false;
+        app.config.view.show_available = false;
+        assert_eq!(strip(&mut app), ["CAUGHT: 0"]);
+        app.config.view.show_caught = false;
+        app.config.view.show_casts = true;
+        assert_eq!(strip(&mut app), ["CASTS: 0"]);
+    }
+
+    #[test]
+    fn the_strip_sheds_the_goal_then_the_room_then_takes_more_lines() {
+        // On one line: 14 for the dot, three counts of 50 and a room of 40, each after a gap of
+        // 8, and 20 for the goal.
+        let fit = |available| StripFit::new(available, Some(40.0), &[50.0; 3], Some(70.0));
+        let strip = |goal, room, lines: &[usize]| StripFit {
+            goal,
+            room,
+            lines: lines.to_vec(),
+            min_width: 72.0,
+        };
+        assert_eq!(fit(256.0), strip(true, true, &[3]));
+        assert_eq!(fit(255.0), strip(false, true, &[3]));
+        assert_eq!(fit(236.0), strip(false, true, &[3]));
+        assert_eq!(fit(235.0), strip(false, false, &[3]));
+        assert_eq!(fit(188.0), strip(false, false, &[3]));
+        assert_eq!(fit(187.0), strip(false, false, &[2, 1]));
+        assert_eq!(fit(72.0), strip(false, false, &[1, 1, 1]));
+        // Narrower than one count: the window is what has to give.
+        assert_eq!(fit(10.0), strip(false, false, &[1, 1, 1]));
+    }
+
+    #[test]
+    fn the_strip_manages_without_counts() {
+        let fit = StripFit::new(20.0, Some(40.0), &[], None);
+        assert_eq!(fit, StripFit { goal: false, room: false, lines: vec![0], min_width: 14.0 });
+    }
+
+    #[cfg(feature = "memory")]
+    #[test]
+    fn a_narrow_strip_draws_only_what_fits() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let mut snap = app.snapshot();
+        snap.scene = "Greymoor_15".into();
+        let mut strip = |width: f32| {
+            let mut min_width = 0.0;
+            let shown = draw(&ctx, |ui| {
+                ui.set_max_width(width);
+                min_width = app.status_bar(ui, &snap).1;
+            });
+            (shown, min_width)
+        };
+        let (wide, min_width) = strip(800.0);
+        assert!(
+            wide.contains(&"Greymoor_15".to_owned()) && wide.contains(&"TOTAL: 0/60".to_owned())
+        );
+        let (narrow, same) = strip(min_width);
+        assert_eq!(same, min_width);
+        assert_eq!(narrow.len(), 3);
+        assert!(narrow.contains(&"TOTAL: 0".to_owned()));
+    }
+
+    #[test]
+    fn the_outline_is_the_same_on_every_side() {
+        for radius in [0.0, 1.0, 1.5, 2.0, 3.75] {
+            let offsets: Vec<Vec2> = outline_offsets(radius).collect();
+            for o in &offsets {
+                assert!(offsets.contains(&-*o) && offsets.contains(&Vec2::new(o.y, o.x)));
+            }
+            assert_eq!(offsets.is_empty(), radius == 0.0);
+        }
+    }
+
+    /// Presses and releases a mouse button over the first fish. Returns whether the click was
+    /// taken by the fish, rather than left to open Settings.
+    fn click_first_fish(ctx: &egui::Context, app: &mut App, button: egui::PointerButton) -> bool {
+        let pos = egui::pos2(20.0, 20.0);
+        let mut taken = false;
+        app.cleared_fish = false;
+        for pressed in [None, Some(true), Some(false)] {
+            let mut events = vec![egui::Event::PointerMoved(pos)];
+            events.extend(pressed.map(|pressed| egui::Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }));
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 800.0));
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let snap = app.snapshot();
+            let mut output = ctx.run_ui(input, |ui| {
+                app.fish_grid(ui, &snap);
+            });
+            output.textures_delta.clear();
+            taken |= app.cleared_fish;
+        }
+        taken
+    }
+
+    #[test]
+    fn fish_are_counted_and_cleared_by_clicking() {
+        use egui::PointerButton::{Primary, Secondary};
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        click_first_fish(&ctx, &mut app, Primary);
+        click_first_fish(&ctx, &mut app, Primary);
+        let snap = app.snapshot();
+        assert_eq!((snap.marks[0], snap.casts), (2, 2));
+        assert!(click_first_fish(&ctx, &mut app, Secondary));
+        let snap = app.snapshot();
+        assert_eq!((snap.marks[0], snap.casts), (0, 0));
+
+        // With the strip hidden, a right-click on a fish with nothing to clear is for Settings.
+        assert!(click_first_fish(&ctx, &mut app, Secondary));
+        app.config.view.show_status = false;
+        assert!(!click_first_fish(&ctx, &mut app, Secondary));
+
+        // Catches read from the game are not to be clicked away, or added to.
+        app.shared.lock().unwrap().caught = Some([1; FISH_COUNT]);
+        click_first_fish(&ctx, &mut app, Primary);
+        assert!(!click_first_fish(&ctx, &mut app, Secondary));
+        assert_eq!(app.snapshot().casts, 0);
+    }
+
+    #[test]
+    fn casts_can_be_counted_by_hand() {
+        let mut app = app(&egui::Context::default());
+        app.act(Action::AddCast);
+        app.act(Action::AddCast);
+        assert_eq!(app.snapshot().casts, 2);
+        app.act(Action::ResetCasts);
+        assert_eq!(app.snapshot().casts, 0);
+    }
+
+    #[cfg(not(feature = "memory"))]
+    #[test]
+    fn by_hand_the_strip_has_nothing_about_the_room() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        app.shared.lock().unwrap().mark(3);
+        let snap = app.snapshot();
+        let shown = draw(&ctx, |ui| {
+            app.status_bar(ui, &snap);
+        });
+        assert_eq!(shown, ["TOTAL: 1/60"]);
+    }
+
+    #[test]
+    fn the_dupe_counter_can_be_turned_off() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let mut snap = app.snapshot();
+        let mut counts = [1; FISH_COUNT];
+        counts[7] = 3;
+        snap.caught = Some(counts);
+        let grid = |app: &mut App| {
+            draw(&ctx, |ui| {
+                app.fish_grid(ui, &snap);
+            })
+        };
+        assert_eq!(grid(&mut app), ["x3"]);
+        app.config.view.show_dupes = false;
+        assert!(grid(&mut app).is_empty());
     }
 }

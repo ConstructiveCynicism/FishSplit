@@ -13,6 +13,12 @@ publish = false
 name = "SilksongFishTally"
 path = "src/main.rs"
 
+[features]
+default = ["memory"]
+# Reading the game. Built with --no-default-features the tracker has no part that can: no reader,
+# no runtime to run one in, and nothing that looks for the game's process. It is worked by hand.
+memory = ["dep:livesplit-auto-splitting"]
+
 [dependencies]
 fish-data.workspace = true
 directories = "6"
@@ -30,13 +36,21 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 
 # The runtime LiveSplit runs auto splitters in, and its global hotkey hook. Neither is published
 # to crates.io at this version; both come from one pinned livesplit-core commit.
-livesplit-auto-splitting = { git = "https://github.com/LiveSplit/livesplit-core", rev = "77f3a1d668c2a96a914a5bf392dd4de60df2853f" }
+livesplit-auto-splitting = { git = "https://github.com/LiveSplit/livesplit-core", rev = "77f3a1d668c2a96a914a5bf392dd4de60df2853f", optional = true }
 livesplit-hotkey = { git = "https://github.com/LiveSplit/livesplit-core", rev = "77f3a1d668c2a96a914a5bf392dd4de60df2853f" }
 
 # The renderer differs by platform: OpenGL takes around ten seconds to start on some Windows
 # machines, where Direct3D 12 (through wgpu) is immediate. See `direct3d_only` in ui.rs.
 [target.'cfg(windows)'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["wgpu"] }
+# eframe's own window library, for a Windows-only setting it does not pass on. The version has to
+# stay the one eframe uses.
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [target.'cfg(not(windows))'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["glow"] }

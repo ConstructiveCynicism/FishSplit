@@ -3,10 +3,9 @@
 //! Changes stay additive: every field has a default, so a file written by an older build loads
 //! in a newer one and unknown keys are ignored rather than fatal.
 
-use std::{collections::BTreeMap, fs, io, path::PathBuf};
+use std::{fs, io, path::PathBuf};
 
 use directories::ProjectDirs;
-use fish_data::GROUPS;
 use livesplit_hotkey::Hotkey;
 use serde::{Deserialize, Serialize};
 
@@ -25,38 +24,30 @@ pub struct Config {
 #[serde(default)]
 pub struct Hotkeys {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub toggle_all: Option<Hotkey>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub next_group: Option<Hotkey>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prev_group: Option<Hotkey>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub toggle_hide_caught: Option<Hotkey>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub clear_marks: Option<Hotkey>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub add_cast: Option<Hotkey>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reset_casts: Option<Hotkey>,
-    /// Group id -> hotkey that ticks/unticks the group.
-    pub groups: BTreeMap<String, Hotkey>,
 }
 
 impl Hotkeys {
-    /// Every bound hotkey with what it does. Group ids that are no longer in the table are
-    /// skipped.
+    /// Every bound hotkey with what it does.
     pub fn bindings(&self) -> Vec<(Hotkey, Action)> {
-        let fixed = [
-            (self.toggle_all, Action::ToggleAll),
+        [
             (self.next_group, Action::NextGroup),
             (self.prev_group, Action::PrevGroup),
-            (self.toggle_hide_caught, Action::ToggleHideCaught),
             (self.clear_marks, Action::ClearMarks),
+            (self.add_cast, Action::AddCast),
             (self.reset_casts, Action::ResetCasts),
-        ];
-        let groups = self.groups.iter().filter_map(|(id, key)| {
-            let group = GROUPS.iter().position(|g| g.id == id)?;
-            Some((*key, Action::ToggleGroup(group)))
-        });
-        fixed.into_iter().filter_map(|(key, action)| Some((key?, action))).chain(groups).collect()
+        ]
+        .into_iter()
+        .filter_map(|(key, action)| Some((key?, action)))
+        .collect()
     }
 }
 
@@ -124,18 +115,41 @@ mod tests {
             focus = "greymoor-low"
 
             [hotkeys]
-            toggle_all = "F5"
+            add_cast = "F5"
             next_group = "Ctrl+Shift+KeyG"
-
-            [hotkeys.groups]
-            greymoor-low = "Numpad1"
-            not-a-group = "Numpad2"
             "#,
         )
         .unwrap();
         assert_eq!(config.view.mode, Mode::Single);
         let actions: Vec<Action> = config.hotkeys.bindings().into_iter().map(|b| b.1).collect();
-        let greymoor = GROUPS.iter().position(|g| g.id == "greymoor-low").unwrap();
-        assert_eq!(actions, [Action::ToggleAll, Action::NextGroup, Action::ToggleGroup(greymoor)]);
+        assert_eq!(actions, [Action::NextGroup, Action::AddCast]);
+    }
+
+    /// A file that does not parse is set aside and every setting lost, so one written before
+    /// the modes and hotkeys were cut down has to load.
+    #[test]
+    fn settings_from_older_builds_still_load() {
+        for mode in ["selected", "room"] {
+            let text = format!(
+                r#"
+                [view]
+                mode = "{mode}"
+                selected = ["greymoor-low"]
+                show_counter = true
+
+                [view.text]
+                name_size = 0.0
+
+                [hotkeys]
+                toggle_all = "F5"
+
+                [hotkeys.groups]
+                greymoor-low = "Numpad1"
+                "#
+            );
+            let config: Config = toml::from_str(&text).unwrap();
+            assert_eq!(config.view.mode, Mode::All);
+            assert_eq!(config.view.visible_groups("").len(), 1);
+        }
     }
 }

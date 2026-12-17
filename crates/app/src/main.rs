@@ -9,14 +9,25 @@ mod fonts;
 mod hotkeys;
 mod icons;
 mod logfile;
+#[cfg(feature = "memory")]
 mod source;
+// Most of it is what the reader reports, which a build without one never hears.
+#[cfg_attr(not(feature = "memory"), allow(dead_code))]
 mod state;
+mod theme;
 mod ui;
 mod view;
 
-use std::{path::PathBuf, process::ExitCode};
+use std::process::ExitCode;
+
+/// Whether this build can read the game at all. Without it the tracker is worked by hand: fish are
+/// marked by clicking, casts counted with a hotkey.
+const MEMORY: bool = cfg!(feature = "memory");
+/// Says so wherever the version is shown, so that the two builds can be told apart.
+const BUILD: &str = if MEMORY { "" } else { " (no memory reading)" };
 
 /// The memory reader, built for wasm by build.rs.
+#[cfg(feature = "memory")]
 const READER_WASM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/reader.wasm"));
 
 /// "0.1.0", or "0.1.0-ci.42+abc1234" for a CI test build (see .github/workflows/ci.yml).
@@ -25,6 +36,7 @@ pub const VERSION: &str = match option_env!("FISHTALLY_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
+#[cfg(feature = "memory")]
 const USAGE: &str = "\
 Usage: SilksongFishTally [OPTIONS]
 
@@ -34,21 +46,42 @@ Usage: SilksongFishTally [OPTIONS]
   --version         Print the version
   --help            Print this";
 
+#[cfg(not(feature = "memory"))]
+const USAGE: &str = "\
+Usage: SilksongFishTally [OPTIONS]
+
+  --settings        Start with the Settings window open
+  --version         Print the version
+  --help            Print this";
+
+/// Where catches come from.
 pub enum Source {
+    #[cfg(feature = "memory")]
     Game(Vec<u8>),
+    #[cfg(feature = "memory")]
     Demo,
+    /// The runner, clicking.
+    #[cfg(not(feature = "memory"))]
+    Hand,
 }
 
 fn main() -> ExitCode {
+    #[cfg(feature = "memory")]
     let mut source = Source::Game(READER_WASM.to_vec());
+    #[cfg(not(feature = "memory"))]
+    let source = Source::Hand;
     let mut settings_open = false;
     let mut args = std::env::args().skip(1);
+    // --reader takes the next argument too, where there is one.
+    #[cfg_attr(not(feature = "memory"), allow(clippy::while_let_on_iterator))]
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            #[cfg(feature = "memory")]
             "--demo" => source = Source::Demo,
             "--settings" => settings_open = true,
+            #[cfg(feature = "memory")]
             "--reader" => {
-                let Some(path) = args.next().map(PathBuf::from) else {
+                let Some(path) = args.next().map(std::path::PathBuf::from) else {
                     eprintln!("--reader needs a file\n\n{USAGE}");
                     return ExitCode::FAILURE;
                 };
@@ -61,7 +94,7 @@ fn main() -> ExitCode {
                 }
             }
             "--version" => {
-                println!("{VERSION}");
+                println!("{VERSION}{BUILD}");
                 return ExitCode::SUCCESS;
             }
             "--help" => {
@@ -76,7 +109,7 @@ fn main() -> ExitCode {
     }
 
     logfile::init();
-    logfile::write(&format!("Silksong Fish Tally {VERSION}"));
+    logfile::write(&format!("Silksong Fish Tally {VERSION}{BUILD}"));
     match ui::run(source, settings_open) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

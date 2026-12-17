@@ -9,6 +9,7 @@ Building needs [rustup](https://rustup.rs). `rust-toolchain.toml` pins the Rust 
 
 - `cargo run` builds the memory reader (wasm) and the app, and runs the tracker.
 - `cargo run -- --demo` runs it with made-up catches, for working on the window without the game.
+- `cargo run --no-default-features` runs the build without memory reading (the `memory` feature of `crates/app`).
 - `cargo test` runs the tests. `cargo fmt --all` and `cargo clippy --all-targets -- -D warnings` must be clean; CI checks both.
 - `cargo build --release` makes the single self-contained executable the releases ship.
 

@@ -1,8 +1,24 @@
 ### unreleased
 - Windows: the exe is fully standalone; it no longer needs the Visual C++ runtime to be installed
+- new hotkey: add one to the cast counter by hand
+- removed the All / Single and hide caught hotkeys
+- the tracker can be built without memory reading, for when that is not allowed: click a fish for each catch, which also adds a cast, and right-click to clear it and take its casts back
+- Background transparency slider: fades out the window background and the cells behind fish you have not caught, so whatever is behind the window shows through; at 100% they are gone
+- area theme setting: the cell of a fish you have not caught takes a muted colour from its area (lava, moss, the bay...)
+- text has an outline, so a colour key in OBS no longer leaves the background colour around the letters; its thickness and colour are settings
+- Windows 11: the window has square corners, so the fish in the corners are no longer cut off
+- the dot turns yellow when the game is open but you are not in a save file
+- quitting to the menu (or the game closing) leaves the tally as it was; resuming the same save carries on, while loading a different save slot or starting a new file resets everything, including CASTS
+- the top strip never overlaps itself: when it is short of room it drops the "/60", then the room name, then puts the counts on more lines, and the window only gets wider than the grid if a single count does not fit
+- "Show only the current room" setting: shows just the ticked groups of the room you are in, and follows you from room to room
+- group headings no longer cover the window in red error text
+- Settings: Show is now All (every ticked group) or Single (one group at a time), with buttons to tick or untick every group
+- AVAILABLE, CAUGHT, TOTAL and CASTS can each be turned on or off
+- the number TOTAL counts up to can be changed from 60
+- the dupe counter (x2 on a fish caught more than once) can be resized or turned off
 - Windows: uses much less memory (about 60 MB in Task Manager)
 - optional CASTS counter in the top strip: goes up by one each time you throw the line; turn it on in Settings, and reset it there or with a hotkey
-- Settings has switches for the room name and the AVAILABLE / CAUGHT / TOTAL counts
+- Settings has a switch for the room name
 - Windows: the window opens at once; it could take ten seconds or more to appear
 - right-clicking anywhere in the window opens Settings (it did nothing over the fish), and so does clicking the status dot
 - catches are read from the game: a fish counts as caught while you carry one or once it has been handed in at the catch board, the same rule the game uses; checked against Silksong 1.1.33404 on Windows
@@ -10,16 +26,13 @@
 - the log file names each fish as it is caught, and lists what the save has whenever one is loaded
 - first framework: a grid of the journal's 60 fish, one square cell each, coloured by state (not caught / caught / catchable in this room)
 - follows the room you are in: fish you still need that the room can give are highlighted, with AVAILABLE (this room, still needed), CAUGHT (this room, already caught) and TOTAL (everything caught, out of 60) counts
-- view all 60, just this room's fish, only the pool groups you tick, or one group at a time; optionally hide fish once caught
+- optionally hide fish once caught
 - groups are the game's 76 pool groups, as datamined by the HKSR community
 - cell size, cells per row, gap and every colour (cells, window background, counter and heading text) are settings
-- the tally's text can use any font installed on your system, with its own sizes for fish names, counter and headings
+- the tally's text can use any font installed on your system, with its own sizes for the room name and counts, the headings and the dupe counter
 - the window sizes itself to the cells: no empty space beside or below the grid, and dragging it wider or narrower snaps to a whole number of cells
-- fish names are all drawn at one size, centred, and never broken inside a word
 - Settings opens in its own window
 - a dot in the top left: green when the game is connected, red when it is not; the room name beside it is optional and there is no other status text
 - what the tool is doing is written to a log file beside the settings (the previous run's is kept as `.old.log`)
-- fish pictures are built in as they are added, and any can be replaced from an `icons` folder; a fish without one shows its name
-- global hotkeys (work while the game has focus) for all/groups, next/previous group, hide caught, and one per group
+- global hotkeys (work while the game has focus) for next/previous group
 - attaches to Silksong on Windows, Linux and macOS
-- reading catches from the game is not in yet - until it is, click a fish to mark it by hand

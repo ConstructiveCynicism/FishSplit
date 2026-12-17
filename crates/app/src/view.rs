@@ -3,37 +3,32 @@
 
 use std::collections::BTreeSet;
 
-use fish_data::{GROUP_COUNT, GROUPS};
+use eframe::egui::Color32;
+use fish_data::{FISH_COUNT, GROUP_COUNT, GROUPS};
 use serde::{Deserialize, Serialize};
 
-use crate::color::Rgb;
+use crate::{MEMORY, color::Rgb, theme};
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
-    /// Every fish in the journal.
+    /// Every ticked group. The aliases are modes older settings files may name.
     #[default]
+    #[serde(alias = "selected", alias = "room")]
     All,
-    /// The groups ticked in settings.
-    Selected,
     /// One group at a time, stepped through with the next/previous hotkeys.
     Single,
-    /// The groups with a pool in the room Hornet is standing in.
-    Room,
 }
 
 /// Everything a hotkey can do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
-    /// Flip between all fish and the grouped view that was showing before.
-    ToggleAll,
     NextGroup,
     PrevGroup,
-    /// Tick or untick one group (index into `GROUPS`) in the selected view.
-    ToggleGroup(usize),
-    ToggleHideCaught,
     /// Forget the marks made by clicking tiles.
     ClearMarks,
+    /// Count a cast by hand.
+    AddCast,
     /// Put the cast counter back to zero.
     ResetCasts,
 }
@@ -42,8 +37,10 @@ pub enum Action {
 #[serde(default)]
 pub struct ViewConfig {
     pub mode: Mode,
-    /// Group ids shown in [`Mode::Selected`].
+    /// Group ids ticked in settings: what [`Mode::All`] shows.
     pub selected: BTreeSet<String>,
+    /// In [`Mode::All`], leave out the groups with no pool in the room Hornet is in.
+    pub only_room: bool,
     /// Group id shown in [`Mode::Single`].
     pub focus: String,
     /// Drop a fish from the window once it is caught, leaving only what is still needed.
@@ -54,10 +51,18 @@ pub struct ViewConfig {
     pub show_status: bool,
     /// The name of the room Hornet is in, beside the dot.
     pub show_room: bool,
-    /// AVAILABLE / CAUGHT / TOTAL.
-    pub show_counter: bool,
+    /// AVAILABLE: fish this room can give that are still needed.
+    pub show_available: bool,
+    /// CAUGHT: fish this room can give that are already caught.
+    pub show_caught: bool,
+    /// TOTAL: everything caught, out of [`total_goal`](Self::total_goal).
+    pub show_total: bool,
+    /// The number TOTAL counts up to.
+    pub total_goal: usize,
     /// CASTS: how many times the line has been thrown since the count was last reset.
     pub show_casts: bool,
+    /// The "x2" on a fish caught more than once.
+    pub show_dupes: bool,
     pub always_on_top: bool,
     /// Side of a fish's square cell, in points.
     pub cell_size: f32,
@@ -66,10 +71,13 @@ pub struct ViewConfig {
     /// Space between cells.
     pub gap: f32,
     pub colors: Colors,
+    /// How much of what is behind the window shows through its background and the cells of fish
+    /// not caught yet, in percent. Caught and catchable-here cells stay solid, as their colour
+    /// is the tally.
+    pub transparency: u8,
+    /// The cells of fish not caught yet take the colour of the area the fish is in.
+    pub area_theme: bool,
     pub text: Text,
-    /// The grouped mode [`Action::ToggleAll`] goes back to.
-    #[serde(skip)]
-    back: Mode,
 }
 
 /// A cell's background says its state; the picture on it stays the same.
@@ -90,6 +98,8 @@ pub struct Colors {
     pub total_text: Rgb,
     pub casts_text: Rgb,
     pub heading_text: Rgb,
+    /// Around the text and the dot that are drawn straight on the background.
+    pub outline: Rgb,
 }
 
 impl Default for Colors {
@@ -104,6 +114,7 @@ impl Default for Colors {
             total_text: Rgb([0xd6, 0xda, 0xe2]),
             casts_text: Rgb([0x9a, 0xd9, 0x8c]),
             heading_text: Rgb([0xd6, 0xda, 0xe2]),
+            outline: Rgb([0x00, 0x00, 0x00]),
         }
     }
 }
@@ -115,15 +126,25 @@ impl Default for Colors {
 pub struct Text {
     /// Family name of an installed font; empty for the built-in one.
     pub font: String,
-    /// Size of a fish's name in its cell; 0 scales it with the cell.
-    pub name_size: f32,
+    /// The top strip: the room name and the counts.
     pub counter_size: f32,
     pub heading_size: f32,
+    /// The "x2" on a fish caught more than once.
+    pub dupes_size: f32,
+    /// Thickness of the outline around text; 0 for none. It keeps the soft edges of the letters
+    /// from blending into a background that a capture keys out.
+    pub outline: f32,
 }
 
 impl Default for Text {
     fn default() -> Self {
-        Self { font: String::new(), name_size: 0.0, counter_size: 14.0, heading_size: 14.0 }
+        Self {
+            font: String::new(),
+            counter_size: 14.0,
+            heading_size: 14.0,
+            dupes_size: 10.0,
+            outline: 1.5,
+        }
     }
 }
 
@@ -133,19 +154,25 @@ impl Default for ViewConfig {
             mode: Mode::All,
             selected: GROUPS.iter().map(|g| g.id.to_owned()).collect(),
             focus: GROUPS[0].id.to_owned(),
+            only_room: false,
             hide_caught: false,
             show_headers: false,
             show_status: true,
             show_room: true,
-            show_counter: true,
+            show_available: true,
+            show_caught: true,
+            show_total: true,
+            total_goal: FISH_COUNT,
             show_casts: false,
+            show_dupes: true,
             always_on_top: false,
             cell_size: 56.0,
             columns: 0,
             gap: 0.0,
             colors: Colors::default(),
+            transparency: 0,
+            area_theme: false,
             text: Text::default(),
-            back: Mode::Selected,
         }
     }
 }
@@ -159,22 +186,42 @@ impl ViewConfig {
         self.selected.contains(GROUPS[group].id)
     }
 
-    pub fn set_mode(&mut self, mode: Mode) {
-        if mode != Mode::All {
-            self.back = mode;
-        }
-        self.mode = mode;
+    /// The colour of the cell of a fish not caught yet, shown for being in one of `groups`.
+    pub fn needed_cell(&self, fish: usize, groups: &[usize]) -> Rgb {
+        let area = self.area_theme.then(|| theme::fish_area(fish, groups)).flatten();
+        area.map_or(self.colors.needed, |area| area.color)
     }
 
-    /// Indices into `GROUPS` of the groups to draw, in table order. `scene` is the room
-    /// Hornet is in, which only [`Mode::Room`] looks at.
+    /// A background colour, let through as far as `transparency` says.
+    pub fn see_through(&self, color: Rgb) -> Color32 {
+        let solid = 100 - u32::from(self.transparency.min(100));
+        let [r, g, b] = color.0;
+        Color32::from_rgba_unmultiplied(r, g, b, ((solid * 255 + 50) / 100) as u8)
+    }
+
+    /// Ticks or unticks every group.
+    pub fn select_all(&mut self, ticked: bool) {
+        self.selected.clear();
+        if ticked {
+            self.selected.extend(GROUPS.iter().map(|g| g.id.to_owned()));
+        }
+    }
+
+    /// Whether the view follows Hornet from room to room.
+    pub fn follows_room(&self) -> bool {
+        // Without the game there is no telling which room that is.
+        MEMORY && self.only_room && self.mode == Mode::All
+    }
+
+    /// Indices into `GROUPS` of the groups to draw, in table order. `scene` is the room Hornet
+    /// is in.
     pub fn visible_groups(&self, scene: &str) -> Vec<usize> {
-        let all = 0..GROUP_COUNT;
         match self.mode {
-            Mode::All => all.collect(),
-            Mode::Selected => all.filter(|&g| self.is_selected(g)).collect(),
+            Mode::All => (0..GROUP_COUNT)
+                .filter(|&g| self.is_selected(g))
+                .filter(|&g| !self.follows_room() || GROUPS[g].in_scene(scene))
+                .collect(),
             Mode::Single => vec![self.focus_index()],
-            Mode::Room => all.filter(|&g| GROUPS[g].in_scene(scene)).collect(),
         }
     }
 
@@ -185,25 +232,12 @@ impl ViewConfig {
         fish.into_iter().collect()
     }
 
-    /// [`Action::ClearMarks`] and [`Action::ResetCasts`] are not view changes and are left to
-    /// the caller.
+    /// The marks and the cast counter are not part of the view and are left to the caller.
     pub fn apply(&mut self, action: Action) {
         match action {
-            Action::ToggleAll => {
-                let next = if self.mode == Mode::All { self.back } else { Mode::All };
-                self.set_mode(next);
-            }
             Action::NextGroup => self.step(1),
             Action::PrevGroup => self.step(GROUP_COUNT - 1),
-            Action::ToggleGroup(group) => {
-                let id = GROUPS[group].id;
-                if !self.selected.remove(id) {
-                    self.selected.insert(id.to_owned());
-                }
-                self.set_mode(Mode::Selected);
-            }
-            Action::ToggleHideCaught => self.hide_caught = !self.hide_caught,
-            Action::ClearMarks | Action::ResetCasts => {}
+            Action::ClearMarks | Action::AddCast | Action::ResetCasts => {}
         }
     }
 
@@ -212,7 +246,7 @@ impl ViewConfig {
         if self.mode == Mode::Single {
             self.focus = GROUPS[(self.focus_index() + by) % GROUP_COUNT].id.to_owned();
         }
-        self.set_mode(Mode::Single);
+        self.mode = Mode::Single;
     }
 }
 
@@ -221,20 +255,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_shows_every_group() {
-        let view = ViewConfig::default();
+    fn all_shows_the_ticked_groups() {
+        let mut view = ViewConfig::default();
         assert_eq!(view.visible_groups("").len(), GROUP_COUNT);
+        view.selected.remove(GROUPS[3].id);
+        assert!(!view.visible_groups("").contains(&3));
+        assert_eq!(view.visible_groups("").len(), GROUP_COUNT - 1);
     }
 
     #[test]
-    fn toggling_a_group_switches_to_the_selected_view() {
+    fn every_group_can_be_ticked_or_unticked_at_once() {
         let mut view = ViewConfig::default();
-        view.apply(Action::ToggleGroup(3));
-        assert_eq!(view.mode, Mode::Selected);
-        assert!(!view.visible_groups("").contains(&3));
-        assert_eq!(view.visible_groups("").len(), GROUP_COUNT - 1);
-        view.apply(Action::ToggleGroup(3));
-        assert!(view.visible_groups("").contains(&3));
+        view.select_all(false);
+        assert!(view.visible_fish("").is_empty());
+        view.select_all(true);
+        assert_eq!(view.visible_groups("").len(), GROUP_COUNT);
     }
 
     #[test]
@@ -250,36 +285,52 @@ mod tests {
     }
 
     #[test]
-    fn room_shows_the_groups_with_a_pool_there() {
-        let view = ViewConfig { mode: Mode::Room, ..Default::default() };
-        assert!(view.visible_groups("").is_empty());
-        let groups = view.visible_groups("Greymoor_15");
-        assert!(!groups.is_empty());
-        assert!(groups.iter().all(|&g| GROUPS[g].in_scene("Greymoor_15")));
-        let fish = view.visible_fish("Greymoor_15");
-        assert!(fish.is_sorted());
-        assert!(fish.iter().all(|&i| fish_data::FISH[i].in_scene("Greymoor_15")));
-    }
-
-    #[test]
     fn all_groups_together_are_all_fish_once() {
         let fish = ViewConfig::default().visible_fish("");
-        assert_eq!(fish, (0..fish_data::FISH_COUNT).collect::<Vec<_>>());
+        assert_eq!(fish, (0..FISH_COUNT).collect::<Vec<_>>());
     }
 
     #[test]
-    fn toggle_all_returns_to_the_grouped_view_it_left() {
+    fn needed_cells_are_plain_or_themed() {
         let mut view = ViewConfig::default();
-        view.apply(Action::NextGroup);
-        view.apply(Action::ToggleAll);
-        assert_eq!(view.mode, Mode::All);
-        view.apply(Action::ToggleAll);
-        assert_eq!(view.mode, Mode::Single);
+        let slab = GROUPS.iter().position(|g| g.id == "slab").unwrap();
+        let fish = GROUPS[slab].fish[0];
+        assert_eq!(view.needed_cell(fish, &[slab]), view.colors.needed);
+        view.area_theme = true;
+        assert_ne!(view.needed_cell(fish, &[slab]), view.colors.needed);
+    }
+
+    #[test]
+    fn transparency_runs_from_solid_to_nothing() {
+        let color = Rgb([200, 100, 0]);
+        let at =
+            |transparency| ViewConfig { transparency, ..Default::default() }.see_through(color);
+        assert_eq!(at(0), color.color());
+        assert_eq!(at(50).a(), 128);
+        assert_eq!(at(100), Color32::TRANSPARENT);
     }
 
     #[test]
     fn an_unknown_focus_falls_back_to_the_first_group() {
         let view = ViewConfig { mode: Mode::Single, focus: "gone".into(), ..Default::default() };
+        assert_eq!(view.visible_groups(""), [0]);
+    }
+
+    #[cfg(feature = "memory")]
+    #[test]
+    fn only_room_shows_the_ticked_groups_with_a_pool_there() {
+        let scene = "Greymoor_15";
+        let mut view = ViewConfig { only_room: true, ..Default::default() };
+        assert!(view.visible_groups("").is_empty());
+        let groups = view.visible_groups(scene);
+        assert!(!groups.is_empty());
+        assert!(groups.iter().all(|&g| GROUPS[g].in_scene(scene)));
+
+        view.selected.remove(GROUPS[groups[0]].id);
+        assert_eq!(view.visible_groups(scene), groups[1..]);
+
+        // A single group is shown wherever Hornet is.
+        view.mode = Mode::Single;
         assert_eq!(view.visible_groups(""), [0]);
     }
 }

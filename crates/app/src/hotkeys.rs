@@ -7,8 +7,9 @@ use std::sync::mpsc::Sender;
 
 use livesplit_hotkey::{Hook, Hotkey};
 
-use crate::{config::Hotkeys, source::Notify, view::Action};
+use crate::{config::Hotkeys, state::Notify, view::Action};
 
+#[derive(Default)]
 pub struct Bindings {
     /// `None` when the platform refused a hook (see `problems`).
     hook: Option<Hook>,

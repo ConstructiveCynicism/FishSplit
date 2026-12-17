@@ -1,5 +1,6 @@
 ### unreleased
 - Windows: the exe is fully standalone; it no longer needs the Visual C++ runtime to be installed
+- hotkeys are set by clicking a button and pressing the key or combination, instead of typing the key's name
 - new hotkey: add one to the cast counter by hand
 - removed the All / Single and hide caught hotkeys
 - the tracker can be built without memory reading, for when that is not allowed: click a fish for each catch, which also adds a cast, and right-click to clear it and take its casts back

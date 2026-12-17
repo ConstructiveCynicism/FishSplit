@@ -36,6 +36,17 @@ pub struct Hotkeys {
 }
 
 impl Hotkeys {
+    /// The setting for an action, if it can have a hotkey.
+    pub fn slot(&mut self, action: Action) -> &mut Option<Hotkey> {
+        match action {
+            Action::NextGroup => &mut self.next_group,
+            Action::PrevGroup => &mut self.prev_group,
+            Action::ClearMarks => &mut self.clear_marks,
+            Action::AddCast => &mut self.add_cast,
+            Action::ResetCasts => &mut self.reset_casts,
+        }
+    }
+
     /// Every bound hotkey with what it does.
     pub fn bindings(&self) -> Vec<(Hotkey, Action)> {
         [

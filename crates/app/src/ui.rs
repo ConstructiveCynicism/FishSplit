@@ -1,16 +1,16 @@
 //! The window.
 
 use std::{
-    collections::BTreeMap,
     sync::{
         Arc,
         mpsc::{self, Receiver, Sender},
     },
+    time::Duration,
 };
 
 use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Rect, RichText, Sense, Ui, Vec2};
 use fish_data::{FISH, FISH_COUNT, Fish, GROUPS, fish_in_group};
-use livesplit_hotkey::Hotkey;
+use livesplit_hotkey::KeyCode;
 
 use crate::{
     BUILD, MEMORY, Source, VERSION,
@@ -158,8 +158,8 @@ struct App {
     cleared_fish: bool,
     /// The cells drawn this frame, which the window's background is left out from behind.
     cell_rects: Vec<Rect>,
-    /// The text in each hotkey field, which may not be a valid hotkey while it is typed.
-    hotkey_text: BTreeMap<String, String>,
+    /// The hotkey being set, while its key is waited for.
+    capture: Option<Capture>,
 }
 
 impl App {
@@ -194,6 +194,8 @@ impl App {
         apply_window_level(ctx, config.view.always_on_top);
 
         ctx.set_visuals(egui::Visuals::dark());
+        // Ctrl with + or - may be somebody's hotkey, and cell and text sizes are settings.
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let mut system_fonts = None;
         let font_problem = fonts::apply(ctx, &config.view.text.font, &mut system_fonts).err();
 
@@ -214,7 +216,7 @@ impl App {
             settings_open,
             cleared_fish: false,
             cell_rects: Vec::new(),
-            hotkey_text: BTreeMap::new(),
+            capture: None,
         }
     }
 
@@ -632,21 +634,17 @@ impl App {
 
         ui.separator();
         ui.label(RichText::new("Global hotkeys").strong());
-        ui.label(
-            "Typed as key names: F5, Numpad1, KeyG, Ctrl+Shift+KeyG. Empty for none. They fire \
-             while the game has focus.",
-        );
-        let keys = &mut self.config.hotkeys;
-        egui::Grid::new("hotkeys").num_columns(2).show(ui, |ui| {
-            for (id, label, slot) in [
-                ("next_group", "Next group", &mut keys.next_group),
-                ("prev_group", "Previous group", &mut keys.prev_group),
-                ("clear_marks", "Clear click-marks", &mut keys.clear_marks),
-                ("add_cast", "Add one to the cast counter", &mut keys.add_cast),
-                ("reset_casts", "Reset the cast counter", &mut keys.reset_casts),
+        self.take_captured(ui);
+        egui::Grid::new("hotkeys").num_columns(3).show(ui, |ui| {
+            for (label, action) in [
+                ("Next group", Action::NextGroup),
+                ("Previous group", Action::PrevGroup),
+                ("Clear click-marks", Action::ClearMarks),
+                ("Add one to the cast counter", Action::AddCast),
+                ("Reset the cast counter", Action::ResetCasts),
             ] {
                 ui.label(label);
-                hotkey_field(ui, &mut self.hotkey_text, id, slot);
+                self.hotkey_button(ui, action);
                 ui.end_row();
             }
         });
@@ -686,6 +684,74 @@ impl App {
                 }
             }
         });
+    }
+}
+
+/// A hotkey waiting for its key to be pressed.
+struct Capture {
+    action: Action,
+    /// When Settings stopped being the window in front, if it has.
+    unfocused: Option<f64>,
+}
+
+/// Longer than X11 takes the focus away for as it hands a pressed key to the hook.
+const CAPTURE_GRACE: f64 = 0.3;
+
+/// Setting hotkeys by pressing them.
+impl App {
+    fn hotkey_button(&mut self, ui: &mut Ui, action: Action) {
+        let key = *self.config.hotkeys.slot(action);
+        let waiting = self.capture.as_ref().is_some_and(|c| c.action == action);
+        let text = match key {
+            _ if waiting => "Press a key...".to_owned(),
+            Some(key) => self.bindings.label(key),
+            None => "none".to_owned(),
+        };
+        let button = egui::Button::new(text).selected(waiting).min_size(Vec2::new(150.0, 0.0));
+        if ui.add_enabled(self.bindings.available(), button).clicked() {
+            if waiting {
+                self.stop_capture();
+            } else {
+                // Or a captured Space or Enter would also press the button that has the focus.
+                if let Some(focused) = ui.memory(|m| m.focused()) {
+                    ui.memory_mut(|m| m.surrender_focus(focused));
+                }
+                self.bindings.capture(&self.notify);
+                self.capture = Some(Capture { action, unfocused: None });
+            }
+        }
+        if key.is_some() && ui.button("Clear").clicked() {
+            *self.config.hotkeys.slot(action) = None;
+            self.stop_capture();
+        }
+    }
+
+    /// Sets the hotkey being captured once its key is pressed. Gives up when Settings is no
+    /// longer in front, or the first key pressed in the game would become the hotkey.
+    fn take_captured(&mut self, ui: &Ui) {
+        let Some(capture) = &mut self.capture else { return };
+        if let Some(key) = self.bindings.captured() {
+            if key != KeyCode::Escape.into() {
+                *self.config.hotkeys.slot(capture.action) = Some(key);
+            }
+            self.stop_capture();
+        } else if ui.input(|i| i.viewport().focused) == Some(false) {
+            let now = ui.input(|i| i.time);
+            if now - *capture.unfocused.get_or_insert(now) >= CAPTURE_GRACE {
+                self.stop_capture();
+            } else {
+                let wait = Duration::from_secs_f64(CAPTURE_GRACE);
+                ui.request_repaint_after_for(wait, egui::ViewportId::ROOT);
+            }
+        } else {
+            capture.unfocused = None;
+        }
+    }
+
+    fn stop_capture(&mut self) {
+        if self.capture.take().is_some() {
+            self.bindings.rebind(&self.config.hotkeys, &self.actions_tx, &self.notify);
+        }
     }
 }
 
@@ -760,6 +826,9 @@ impl eframe::App for App {
                     }
                 },
             );
+        }
+        if !self.settings_open {
+            self.stop_capture();
         }
 
         self.commit(&ctx);
@@ -978,33 +1047,6 @@ fn outline_offsets(radius: f32) -> impl Iterator<Item = Vec2> {
         .filter(move |offset| *offset != Vec2::ZERO && offset.length() <= radius)
 }
 
-/// A text field for a hotkey. `slot` changes only when the text is empty or a valid hotkey; the
-/// field turns red while it is neither.
-fn hotkey_field(
-    ui: &mut Ui,
-    texts: &mut BTreeMap<String, String>,
-    id: &str,
-    slot: &mut Option<Hotkey>,
-) {
-    let text = texts
-        .entry(id.to_owned())
-        .or_insert_with(|| slot.map(|k| k.to_string()).unwrap_or_default());
-    let parsed: Result<Option<Hotkey>, ()> =
-        if text.trim().is_empty() { Ok(None) } else { text.trim().parse().map(Some) };
-    let mut edit = egui::TextEdit::singleline(text).desired_width(150.0).hint_text("none");
-    if parsed.is_err() {
-        edit = edit.text_color(Color32::LIGHT_RED);
-    }
-    if ui.add(edit).changed() {
-        let text = texts[id].trim();
-        if text.is_empty() {
-            *slot = None;
-        } else if let Ok(key) = text.parse() {
-            *slot = Some(key);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use eframe::egui::{Shape, epaint::ClippedShape};
@@ -1035,7 +1077,7 @@ mod tests {
             settings_open: false,
             cleared_fish: false,
             cell_rects: Vec::new(),
-            hotkey_text: BTreeMap::new(),
+            capture: None,
         }
     }
 
@@ -1126,6 +1168,28 @@ mod tests {
         for part in &parts {
             assert!(cells.iter().all(|c| !c.intersect(*part).is_positive()), "{part:?}");
         }
+    }
+
+    #[test]
+    fn a_pressed_key_becomes_the_hotkey_and_escape_changes_nothing() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let press = |app: &mut App, key: &str| {
+            let (pressed, capture) = mpsc::channel();
+            app.bindings = Bindings::capturing_from(capture);
+            app.capture = Some(Capture { action: Action::AddCast, unfocused: None });
+            let shown = draw(&ctx, |ui| app.settings(ui));
+            assert!(shown.iter().any(|t| t == "Press a key..."));
+            pressed.send(key.parse().unwrap()).unwrap();
+            let shown = draw(&ctx, |ui| app.settings(ui));
+            assert!(app.capture.is_none() && app.bindings.captured().is_none());
+            shown
+        };
+        let shown = press(&mut app, "Ctrl + Numpad1");
+        assert!(shown.iter().any(|t| t == "Ctrl + Numpad 1"), "{shown:?}");
+        press(&mut app, "Escape");
+        assert_eq!(app.config.hotkeys.add_cast, Some("Ctrl + Numpad1".parse().unwrap()));
+        assert_eq!(app.config.hotkeys.bindings().len(), 1);
     }
 
     #[cfg(feature = "memory")]

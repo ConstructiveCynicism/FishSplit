@@ -42,6 +42,8 @@ pub struct ViewConfig {
     /// In [`Mode::All`], leave out the groups with no pool in the room Hornet is in. Without
     /// the fishing rod equipped, that is all of them.
     pub only_room: bool,
+    /// Show no fish at all while the fishing rod is not equipped.
+    pub hide_without_rod: bool,
     /// Group id shown in [`Mode::Single`], with the others of its room if it was entered.
     pub focus: String,
     /// Drop a fish from the window once it is caught, leaving only what is still needed.
@@ -158,6 +160,7 @@ impl Default for ViewConfig {
             selected: GROUPS.iter().map(|g| g.id.to_owned()).collect(),
             focus: GROUPS[0].id.to_owned(),
             only_room: false,
+            hide_without_rod: true,
             hide_caught: false,
             show_headers: false,
             show_status: true,

@@ -99,6 +99,12 @@ impl Tracker {
         if self.rod == Some(false) { "" } else { &self.scene }
     }
 
+    /// Whether a save is being played without the fishing rod equipped, or was when it was left.
+    /// Before any save has been entered nothing is known of the rod, so this is false.
+    pub fn rod_off(&self) -> bool {
+        self.slot.is_some() && self.rod == Some(false) && !matches!(self.link, Link::Failed(_))
+    }
+
     /// A catch put in by hand, which took a cast.
     pub fn mark(&mut self, fish: usize) {
         self.marks[fish] += 1;
@@ -289,6 +295,26 @@ mod tests {
         t.set_variable(KEY_STATUS, STATUS_MENU);
         t.set_variable(KEY_CASTING, "");
         t
+    }
+
+    #[test]
+    fn the_rod_counts_as_off_only_once_in_a_save() {
+        let mut t = Tracker::new();
+        t.set_variable(KEY_STATUS, STATUS_MENU);
+        assert!(!t.rod_off());
+        t.set_variable(KEY_SAVE, "2");
+        t.set_variable(KEY_STATUS, STATUS_ATTACHED);
+        t.set_variable(KEY_ROD, "0");
+        assert!(t.rod_off());
+        t.set_variable(KEY_ROD, "1");
+        assert!(!t.rod_off());
+        // What was on screen when the save was left stays there.
+        t.set_variable(KEY_SAVE, "");
+        t.set_variable(KEY_STATUS, STATUS_MENU);
+        assert!(!t.rod_off());
+        // Not knowing is no reason to hide everything.
+        t.set_variable(KEY_ROD, "");
+        assert!(!t.rod_off());
     }
 
     #[test]

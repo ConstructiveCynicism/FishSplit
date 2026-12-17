@@ -1,4 +1,5 @@
 ### unreleased
+- all fish are hidden while you are in a save without the Linecaster equipped (can be turned off in Settings); quitting to the menu leaves what was showing
 - Single view switches to the room's pools, all of them if it has several, when you enter a room with a different pool while the Linecaster is equipped
 - the dot is blue while you are in a save without the Linecaster equipped
 - the fish of the room you are in (the current-room view, the highlighted cells, AVAILABLE and CAUGHT) show only while the Linecaster is equipped; quitting to the menu leaves them up

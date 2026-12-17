@@ -139,6 +139,8 @@ struct Snapshot {
     /// Whose pools to show (`Tracker::fishing_in`).
     scene: String,
     rod: Option<bool>,
+    /// `Tracker::rod_off`.
+    rod_off: bool,
     caught: Option<[u32; FISH_COUNT]>,
     marks: [u32; FISH_COUNT],
     casts: u32,
@@ -241,6 +243,7 @@ impl App {
             link: t.link.clone(),
             scene: t.fishing_in().to_owned(),
             rod: t.rod,
+            rod_off: t.rod_off(),
             caught: t.caught,
             marks: t.marks,
             casts: t.casts,
@@ -385,6 +388,9 @@ impl App {
     /// the widest grid drawn (0 when there was nothing to draw).
     fn fish_grid(&mut self, ui: &mut Ui, snap: &Snapshot) -> f32 {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
+        if snap.rod_off && self.config.view.hide_without_rod {
+            return 0.0;
+        }
         let hide_caught = self.config.view.hide_caught;
         if !self.config.view.show_headers {
             // A fish is in several groups; in one grid it appears once.
@@ -538,6 +544,10 @@ impl App {
             ui.add_enabled_ui(view.mode == Mode::All, |ui| {
                 ui.checkbox(&mut view.only_room, "Show only the current room (its ticked groups, while the fishing rod is equipped)");
             });
+            ui.checkbox(
+                &mut view.hide_without_rod,
+                "Hide all fish while the Linecaster is not equipped",
+            );
         } else {
             ui.horizontal(|ui| {
                 ui.label("Click a fish for each catch (adds a cast); right-click to clear it.");
@@ -1136,6 +1146,23 @@ mod tests {
         });
         for group in &GROUPS {
             assert!(shown.iter().any(|t| t.starts_with(group.name)), "no {} heading", group.name);
+        }
+    }
+
+    #[test]
+    fn no_fish_show_without_the_rod_unless_asked_to() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let mut snap = app.snapshot();
+        snap.rod_off = true;
+        for mode in [Mode::All, Mode::Single] {
+            app.config.view.mode = mode;
+            for hide in [true, false] {
+                app.config.view.hide_without_rod = hide;
+                let mut width = 0.0;
+                draw(&ctx, |ui| width = app.fish_grid(ui, &snap));
+                assert_eq!(width == 0.0, hide);
+            }
         }
     }
 

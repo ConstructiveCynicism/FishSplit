@@ -1,0 +1,4 @@
+# Windows: the Visual C++ runtime goes into the executable. Windows does not come with it, and
+# without it (vcruntime140.dll) the tracker would not start on a PC that has never had it installed.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

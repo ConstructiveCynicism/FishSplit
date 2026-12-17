@@ -1,4 +1,5 @@
 ### unreleased
+- Windows: the exe is fully standalone; it no longer needs the Visual C++ runtime to be installed
 - Windows: uses much less memory (about 60 MB in Task Manager)
 - optional CASTS counter in the top strip: goes up by one each time you throw the line; turn it on in Settings, and reset it there or with a hotkey
 - Settings has switches for the room name and the AVAILABLE / CAUGHT / TOTAL counts

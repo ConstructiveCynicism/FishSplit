@@ -13,3 +13,7 @@
 .DS_Store
 Thumbs.db
 /dist/
+
+# Local notes
+CLAUDE.md
+/.claude/

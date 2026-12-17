@@ -42,12 +42,18 @@ const IN_MENU: Color32 = Color32::from_rgb(240, 200, 50);
 const BY_HAND: Color32 = Color32::from_rgb(140, 145, 155);
 const DISCONNECTED: Color32 = Color32::from_rgb(225, 60, 60);
 
+fn window_icon() -> Arc<egui::IconData> {
+    let png = include_bytes!("../../../assets/app-icon.png");
+    Arc::new(eframe::icon_data::from_png_bytes(png).expect("the icon is a PNG"))
+}
+
 pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
     let (config, warning) = config::load();
     #[cfg_attr(not(windows), expect(unused_mut))]
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Silksong Fish Tally")
+            .with_icon(window_icon())
             // Whether a window can be see-through is settled when it is made, so it always can.
             .with_transparent(true)
             .with_inner_size([780.0, 600.0])
@@ -144,6 +150,7 @@ struct App {
     actions_rx: Receiver<Action>,
     bindings: Bindings,
     icons: Icons,
+    window_icon: Arc<egui::IconData>,
     /// The installed fonts, once something has needed the list.
     system_fonts: Option<fonts::System>,
     font_filter: String,
@@ -208,6 +215,7 @@ impl App {
             actions_rx,
             bindings,
             icons: Icons::default(),
+            window_icon: window_icon(),
             system_fonts,
             font_filter: String::new(),
             font_problem,
@@ -812,6 +820,7 @@ impl eframe::App for App {
         if self.settings_open {
             let window = egui::ViewportBuilder::default()
                 .with_title("Silksong Fish Tally - Settings")
+                .with_icon(self.window_icon.clone())
                 .with_transparent(false)
                 .with_inner_size([440.0, 680.0]);
             ctx.show_viewport_immediate(
@@ -1069,6 +1078,7 @@ mod tests {
             actions_rx,
             bindings: Bindings::default(),
             icons: Icons::default(),
+            window_icon: window_icon(),
             system_fonts: None,
             font_filter: String::new(),
             font_problem: None,

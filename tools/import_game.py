@@ -3,13 +3,14 @@
 
     python3 tools/import_game.py "path/to/Hollow Knight Silksong"
 
-Two things come out of the game's own fish records ("Reelbug" assets):
+Three things come out of the game's own records of fish ("Reelbug" assets) and tools:
 
   * `item` in data/fish.toml - the name of the fish's inventory item ("Reelbug Gold Spindle"
     for the fish whose code name is "Spindle Gold"). It is the key the save file and the
     game's memory hold catches under, and it is not always "Reelbug " + the code name.
   * assets/icons/<code name>.png - the fish's picture from the catch board, trimmed to the
     drawing so it fills a square cell.
+  * assets/app-icon.png and .ico - the Linecaster, the fishing tool, from the inventory.
 
 data/fish.toml must already exist (tools/import_sheet.py writes it); only its `item` lines
 are touched. Nothing else from the game is written anywhere.
@@ -23,11 +24,13 @@ from pathlib import Path
 
 import UnityPy
 import UnityPy.config
+from PIL import Image
 from UnityPy.helpers.TypeTreeGenerator import TypeTreeGenerator
 
 ROOT = Path(__file__).resolve().parent.parent
 FISH_TOML = ROOT / "data" / "fish.toml"
 ICONS = ROOT / "assets" / "icons"
+APP_ICON = ROOT / "assets" / "app-icon.png"
 # Transparent pixels kept around the drawing.
 MARGIN = 2
 
@@ -37,6 +40,33 @@ def one(base: Path, pattern: str) -> Path:
     if len(found) != 1:
         sys.exit(f"expected one {pattern} under {base}, found {len(found)}")
     return found[0]
+
+
+def app_icon(assets: Path, bundles: Path, types: TypeTreeGenerator) -> None:
+    tools = UnityPy.load(str(assets / "tools" / "toolitems.bundle"))
+    tools.typetree_generator = types
+    tool = next(
+        (o for o in tools.objects if o.type.name == "MonoBehaviour" and o.peek_name() == "Linecaster"),
+        None,
+    )
+    if tool is None:
+        sys.exit("the game has no tool named Linecaster")
+    wanted = tool.read_typetree()["states"][0]["InventorySprite"]["m_PathID"]
+    atlases = bundles / "atlases_assets_assets" / "sprites" / "_atlases"
+    atlas = UnityPy.load(str(atlases / "inventory_patch.spriteatlas.bundle"))
+    sprite = next((o for o in atlas.objects if o.path_id == wanted), None)
+    if sprite is None:
+        sys.exit("the Linecaster's picture is not in the inventory_patch atlas")
+    image = sprite.read().image.convert("RGBA")
+    image = image.crop(image.getchannel("A").getbbox())
+    side = max(image.size) + 2 * MARGIN
+    square = Image.new("RGBA", (side, side))
+    square.paste(image, ((side - image.width) // 2, (side - image.height) // 2))
+    square.save(APP_ICON, optimize=True)
+    sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+    square.resize((256, 256), Image.LANCZOS).save(
+        APP_ICON.with_suffix(".ico"), sizes=[(s, s) for s in sizes]
+    )
 
 
 def main() -> None:
@@ -108,7 +138,8 @@ def main() -> None:
 
     text = re.sub(r'^\[\[fish\]\]\nid = "(.*)"$', with_item, text, flags=re.M)
     FISH_TOML.write_text(text, encoding="utf-8", newline="\n")
-    print(f"Unity {version}: {len(items)} fish - item names in {FISH_TOML}, pictures in {ICONS}")
+    app_icon(assets, bundles, types)
+    print(f"Unity {version}: {len(items)} fish - item names in {FISH_TOML}, pictures in {ICONS}, icon in {APP_ICON}")
 
 
 if __name__ == "__main__":

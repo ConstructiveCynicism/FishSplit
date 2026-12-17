@@ -1,5 +1,6 @@
 ### unreleased
 - Windows: the exe is fully standalone; it no longer needs the Visual C++ runtime to be installed
+- the tracker's icon is the Linecaster
 - hotkeys are set by clicking a button and pressing the key or combination, instead of typing the key's name
 - new hotkey: add one to the cast counter by hand
 - removed the All / Single and hide caught hotkeys

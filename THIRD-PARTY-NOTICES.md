@@ -33,6 +33,6 @@ equivalent permissive licenses; `cargo tree --format "{p} {l}"` lists each with 
 Hollow Knight: Silksong, its names, text and artwork are the property of Team Cherry. This is an
 unofficial fan tool, not affiliated with or endorsed by Team Cherry.
 
-The fish pictures in `assets/icons` are artwork from the game, © Team Cherry, included so the
-tool can show each fish. They are not covered by this repository's MIT license. No other game
+The fish pictures in `assets/icons` and the tracker's icon (`assets/app-icon.*`, the Linecaster) are
+artwork from the game, © Team Cherry, included so the tool can show each fish. They are not covered by this repository's MIT license. No other game
 files (code, data, audio) are distributed here.

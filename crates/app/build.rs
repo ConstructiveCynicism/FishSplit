@@ -35,6 +35,23 @@ fn main() {
     }
 
     embed_icons(&root.join("assets/icons"), &out_dir);
+
+    #[cfg(windows)]
+    if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
+        executable_icon(&root.join("assets/app-icon.ico"));
+    }
+}
+
+/// What Explorer and the taskbar show for the executable, and its name in Task Manager.
+#[cfg(windows)]
+fn executable_icon(ico: &Path) {
+    println!("cargo::rerun-if-changed={}", ico.display());
+    winresource::WindowsResource::new()
+        .set_icon(ico.to_str().unwrap())
+        .set("FileDescription", "Silksong Fish Tally")
+        .set("ProductName", "Silksong Fish Tally")
+        .compile()
+        .expect("the Windows SDK's resource compiler runs");
 }
 
 /// Writes `icons.rs`: every PNG in assets/icons as `(file stem, bytes)`, for `icons.rs` to

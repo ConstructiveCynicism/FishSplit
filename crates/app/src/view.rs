@@ -42,7 +42,7 @@ pub struct ViewConfig {
     /// In [`Mode::All`], leave out the groups with no pool in the room Hornet is in. Without
     /// the fishing rod equipped, that is all of them.
     pub only_room: bool,
-    /// Group id shown in [`Mode::Single`].
+    /// Group id shown in [`Mode::Single`], with the others of its room if it was entered.
     pub focus: String,
     /// Drop a fish from the window once it is caught, leaving only what is still needed.
     pub hide_caught: bool,
@@ -77,6 +77,10 @@ pub struct ViewConfig {
     /// The cells of fish not caught yet take the colour of the area the fish is in.
     pub area_theme: bool,
     pub text: Text,
+    /// The groups of the room the single view moved to, and the focus it left. Another focus is
+    /// one picked by hand since, which is then shown alone.
+    #[serde(skip)]
+    room: Option<(String, Vec<usize>)>,
 }
 
 /// A cell's background says its state; the picture on it stays the same.
@@ -171,6 +175,7 @@ impl Default for ViewConfig {
             transparency: 0,
             area_theme: false,
             text: Text::default(),
+            room: None,
         }
     }
 }
@@ -219,7 +224,10 @@ impl ViewConfig {
                 .filter(|&g| self.is_selected(g))
                 .filter(|&g| !self.follows_room() || GROUPS[g].in_scene(scene))
                 .collect(),
-            Mode::Single => vec![self.focus_index()],
+            Mode::Single => match &self.room {
+                Some((focus, groups)) if *focus == self.focus => groups.clone(),
+                _ => vec![self.focus_index()],
+            },
         }
     }
 
@@ -237,6 +245,19 @@ impl ViewConfig {
             Action::PrevGroup => self.step(GROUP_COUNT - 1),
             Action::ClearMarks | Action::AddCast | Action::ResetCasts => {}
         }
+    }
+
+    /// Hornet has come into another room with the fishing rod equipped: the single view moves on
+    /// to that room, and shows every group with a pool there. A room without one changes nothing.
+    pub fn enter_room(&mut self, scene: &str) {
+        let groups: Vec<usize> = (0..GROUP_COUNT).filter(|&g| GROUPS[g].in_scene(scene)).collect();
+        if self.mode != Mode::Single || groups.is_empty() {
+            return;
+        }
+        if !groups.contains(&self.focus_index()) {
+            self.focus = GROUPS[groups[0]].id.to_owned();
+        }
+        self.room = Some((self.focus.clone(), groups));
     }
 
     /// Entering the single view shows the focused group; a further press moves on.
@@ -306,6 +327,28 @@ mod tests {
         assert_eq!(at(0), color.color());
         assert_eq!(at(50).a(), 128);
         assert_eq!(at(100), Color32::TRANSPARENT);
+    }
+
+    #[test]
+    fn single_moves_to_the_group_of_a_room_entered() {
+        let slab = GROUPS.iter().find(|g| g.id == "slab").unwrap();
+        let mut view = ViewConfig { focus: slab.id.into(), ..Default::default() };
+        view.enter_room("Greymoor_15");
+        assert_eq!(view.focus, slab.id, "only in the single view");
+        view.mode = Mode::Single;
+        view.enter_room("Bone_01_no_such_room");
+        assert_eq!(view.focus, slab.id);
+        view.enter_room("Greymoor_15");
+        assert!(GROUPS[view.focus_index()].in_scene("Greymoor_15"));
+        assert_eq!(view.visible_groups(""), [view.focus_index()]);
+        // Three groups have a pool here, and all of them show, also once the rod is put away.
+        view.enter_room("Bay_Island");
+        let shown = view.visible_groups("");
+        assert_eq!(shown.len(), 3);
+        assert!(shown.iter().all(|&g| GROUPS[g].in_scene("Bay_Island")));
+        // Until one is picked by hand.
+        view.apply(Action::NextGroup);
+        assert_eq!(view.visible_groups("Bay_Island"), [view.focus_index()]);
     }
 
     #[test]

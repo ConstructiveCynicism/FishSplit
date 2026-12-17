@@ -165,6 +165,8 @@ struct App {
     /// Keeps the window the size of its contents.
     fit: WindowFit,
     settings_open: bool,
+    /// The last room whose pools were shown.
+    room: String,
     /// A right-click this frame went to a fish, and is not for Settings.
     cleared_fish: bool,
     /// The cells drawn this frame, which the window's background is left out from behind.
@@ -226,6 +228,7 @@ impl App {
             name_fit: None,
             fit: WindowFit::default(),
             settings_open,
+            room: String::new(),
             cleared_fish: false,
             cell_rects: Vec::new(),
             capture: None,
@@ -250,6 +253,15 @@ impl App {
             Action::AddCast => self.shared.lock().unwrap().casts += 1,
             Action::ResetCasts => self.shared.lock().unwrap().casts = 0,
             other => self.config.view.apply(other),
+        }
+    }
+
+    /// Tells the view about a change of room. Only of room: a group picked since stays while the
+    /// rod is put away and equipped again in the same one.
+    fn follow_room(&mut self, scene: &str) {
+        if !scene.is_empty() && scene != self.room {
+            self.room = scene.to_owned();
+            self.config.view.enter_room(scene);
         }
     }
 
@@ -516,7 +528,8 @@ impl App {
             ui.label("Show");
             for (mode, label, hint) in [
                 (Mode::All, "All", "Every ticked group"),
-                (Mode::Single, "Single", "One group; the next/previous group hotkeys change it"),
+                (Mode::Single, "Single", "One group; the next/previous group hotkeys change it. Entering a room with pools \
+                     while the Linecaster is equipped shows all of that room's"),
             ] {
                 ui.selectable_value(&mut view.mode, mode, label).on_hover_text(hint);
             }
@@ -766,6 +779,7 @@ impl eframe::App for App {
             self.act(action);
         }
         let snap = self.snapshot();
+        self.follow_room(&snap.scene);
         let ctx = ui.ctx().clone();
 
         let view = &self.config.view;
@@ -1072,6 +1086,7 @@ mod tests {
             name_fit: None,
             fit: WindowFit::default(),
             settings_open: false,
+            room: String::new(),
             cleared_fish: false,
             cell_rects: Vec::new(),
             capture: None,
@@ -1187,6 +1202,22 @@ mod tests {
         press(&mut app, "Escape");
         assert_eq!(app.config.hotkeys.add_cast, Some("Ctrl + Numpad1".parse().unwrap()));
         assert_eq!(app.config.hotkeys.bindings().len(), 1);
+    }
+
+    #[test]
+    fn a_group_picked_by_hand_lasts_until_the_next_room() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        app.config.view.mode = Mode::Single;
+        app.follow_room("Greymoor_15");
+        assert!(GROUPS[app.config.view.focus_index()].in_scene("Greymoor_15"));
+        app.config.view.focus = "slab".into();
+        // The rod put away, and equipped again.
+        app.follow_room("");
+        app.follow_room("Greymoor_15");
+        assert_eq!(app.config.view.focus, "slab");
+        app.follow_room("Bay_Island");
+        assert_eq!(app.config.view.focus, "bay-blue-island");
     }
 
     #[cfg(feature = "memory")]

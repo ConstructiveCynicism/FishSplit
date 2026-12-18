@@ -14,7 +14,7 @@ use livesplit_hotkey::{
     KeyCodeClass, Modifiers,
 };
 
-use crate::{config::Hotkeys, state::Notify, view::Action};
+use crate::{config::Hotkeys, logfile, state::Notify, view::Action};
 
 #[derive(Default)]
 pub struct Bindings {
@@ -33,6 +33,7 @@ impl Bindings {
         let hook = Hook::new()
             .map_err(|e| problems.push(format!("global hotkeys are unavailable: {e}")))
             .ok();
+        problems.iter().for_each(|problem| logfile::write(problem));
         Self { hook, problems, ..Self::default() }
     }
 
@@ -86,7 +87,18 @@ impl Bindings {
         self.clear();
         let Some(hook) = &self.hook else { return };
         self.problems.clear();
-        for (key, action) in hotkeys.bindings() {
+        let bindings = hotkeys.bindings();
+        for (n, (key, action)) in bindings.iter().enumerate() {
+            if bindings[..n].iter().any(|(earlier, _)| earlier == key) {
+                self.problems.push(format!(
+                    "{} is set more than once; only one of them works",
+                    self.label(*key)
+                ));
+            } else {
+                logfile::write(&format!("hotkey {} is {action:?}", self.label(*key)));
+            }
+        }
+        for (key, action) in with_more_held(&bindings) {
             let (actions, notify) = (actions.clone(), notify.clone());
             let bound = hook.register(key, move || {
                 let _ = actions.send(action);
@@ -94,13 +106,11 @@ impl Bindings {
             });
             match bound {
                 Ok(()) => self.registered.push(key),
-                Err(Error::AlreadyRegistered) => self.problems.push(format!(
-                    "{} is set more than once; only one of them works",
-                    self.label(key)
-                )),
+                Err(Error::AlreadyRegistered) => {}
                 Err(e) => self.problems.push(format!("{}: {e}", self.label(key))),
             }
         }
+        self.problems.iter().for_each(|problem| logfile::write(problem));
     }
 
     /// Bindings without a hook, capturing whatever is sent.
@@ -108,6 +118,39 @@ impl Bindings {
     pub fn capturing_from(capture: Receiver<Hotkey>) -> Self {
         Self { capture: Some(capture), ..Self::default() }
     }
+}
+
+/// The hook fires a hotkey only when exactly its modifiers are down, and keeps its own idea of
+/// which those are. So a hotkey would be dead while Shift or Ctrl is held for the game, and all
+/// of them after Windows kept a modifier's release from the hook (Win+L, or an elevated window
+/// coming up while it was held) until that key was pressed again. Each one is therefore bound
+/// with every set of modifiers that includes its own; where two share a key, a set goes to the
+/// one that asks for more of it.
+fn with_more_held(bindings: &[(Hotkey, Action)]) -> Vec<(Hotkey, Action)> {
+    let mut bound: Vec<(Hotkey, Action)> = Vec::new();
+    for (key, _) in bindings {
+        if bound.iter().any(|(other, _)| other.key_code == key.key_code) {
+            continue;
+        }
+        for held in (0..=Modifiers::all().bits()).map(Modifiers::from_bits_truncate) {
+            let mut best: Option<&(Hotkey, Action)> = None;
+            for binding in bindings {
+                let asks = binding.0.modifiers;
+                if binding.0.key_code == key.key_code
+                    && held.contains(asks)
+                    && best.is_none_or(|b| {
+                        asks.bits().count_ones() > b.0.modifiers.bits().count_ones()
+                    })
+                {
+                    best = Some(binding);
+                }
+            }
+            if let Some((_, action)) = best {
+                bound.push((key.key_code.with_modifiers(held), *action));
+            }
+        }
+    }
+    bound
 }
 
 fn key_name(key: KeyCode, hook: Option<&Hook>) -> String {
@@ -177,6 +220,26 @@ mod tests {
         for refused in ["ShiftLeft", "Ctrl + ControlLeft", "Alt + F4", "Alt + Tab"] {
             assert!(!keys.contains(&refused.parse().unwrap()), "{refused}");
         }
+    }
+
+    #[test]
+    fn a_hotkey_fires_with_more_held_than_it_asks_for() {
+        let key = |name: &str| name.parse::<Hotkey>().unwrap();
+        let bindings = [
+            (key("F5"), Action::NextGroup),
+            (key("Shift + F5"), Action::PrevGroup),
+            (key("Ctrl + KeyG"), Action::AddCast),
+        ];
+        let bound = with_more_held(&bindings);
+        assert_eq!(bound.iter().map(|(k, _)| k).collect::<HashSet<_>>().len(), bound.len());
+        let does = |name: &str| bound.iter().find(|(k, _)| *k == key(name)).map(|(_, a)| *a);
+        assert_eq!(does("F5"), Some(Action::NextGroup));
+        assert_eq!(does("Ctrl + Alt + F5"), Some(Action::NextGroup));
+        assert_eq!(does("Shift + F5"), Some(Action::PrevGroup));
+        assert_eq!(does("Ctrl + Shift + F5"), Some(Action::PrevGroup));
+        assert_eq!(does("KeyG"), None);
+        assert_eq!(does("Shift + KeyG"), None);
+        assert_eq!(does("Ctrl + Shift + KeyG"), Some(Action::AddCast));
     }
 
     #[test]

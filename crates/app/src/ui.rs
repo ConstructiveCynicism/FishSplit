@@ -252,6 +252,7 @@ impl App {
     }
 
     fn act(&mut self, action: Action) {
+        logfile::write(&format!("hotkey pressed: {action:?}"));
         match action {
             Action::ClearMarks => self.shared.lock().unwrap().unmark_all(),
             Action::AddCast => self.shared.lock().unwrap().casts += 1,

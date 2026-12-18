@@ -22,7 +22,7 @@ The dot in the top left is green while you are in a save file, blue while you ar
 The fish pictures are built in: the game's own drawing of each fish, from the catch board.
 
 ### Hotkeys
-Global, so they work while the game has focus. None are bound until you set them in Settings: next group, previous group, clear click-marks, add one to the cast counter and reset the cast counter. To set one, click its button and press the key or combination you want (Esc cancels). Number pad keys are separate from the number row.
+Global, so they work while the game has focus. None are bound until you set them in Settings: next group, previous group, clear click-marks, add one to the cast counter and reset the cast counter. To set one, click its button and press the key or combination you want (Esc cancels). Number pad keys are separate from the number row. A hotkey also works with other modifier keys held: one set to `F5` still fires while you hold Shift for the game. On Windows they need no administrator rights, unless the game itself is run as administrator; then the tracker has to be too.
 
 ## Platforms
 One self-contained executable each for Windows, Linux and macOS, from the [releases](https://github.com/ConstructiveCynicism/Silksong-FishTally/releases) page.

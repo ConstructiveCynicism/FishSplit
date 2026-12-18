@@ -25,7 +25,7 @@ The fish pictures are built in: the game's own drawing of each fish, from the ca
 Global, so they work while the game has focus. None are bound until you set them in Settings: next group, previous group, clear click-marks, add one to the cast counter and reset the cast counter. To set one, click its button and press the key or combination you want (Esc cancels). Number pad keys are separate from the number row. A hotkey also works with other modifier keys held: one set to `F5` still fires while you hold Shift for the game. On Windows they need no administrator rights, unless the game itself is run as administrator; then the tracker has to be too.
 
 ## Platforms
-One self-contained executable each for Windows, Linux and macOS, from the [releases](https://github.com/ConstructiveCynicism/Silksong-FishTally/releases) page.
+One self-contained executable each for Windows, Linux and macOS, from the [releases](https://github.com/ConstructiveCynicism/FishSplit/releases) page.
 
 - **Windows** - run the exe. SmartScreen warns on first run because the build is not code-signed.
 - **Linux** - `tar -xzf` and run. Reading another process's memory needs `kernel.yama.ptrace_scope=0`, or run the tracker with `sudo`. Global hotkeys read `/dev/input` (be in the `input` group) and fall back to X11.

@@ -2,7 +2,7 @@
 
 Fork the repository on GitHub, then clone your fork:
 ```sh
-git clone https://github.com/yourusername/Silksong-FishTally
+git clone https://github.com/yourusername/FishSplit
 ```
 
 Building needs [rustup](https://rustup.rs). `rust-toolchain.toml` pins the Rust version and installs the `wasm32-unknown-unknown` target on first use. Windows, macOS and Linux all build the same way; no system packages are needed to build. To run on Linux you need the usual desktop libraries (`libxkbcommon-x11`, OpenGL/EGL), which a desktop install already has.

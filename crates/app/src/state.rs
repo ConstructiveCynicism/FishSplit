@@ -3,9 +3,9 @@
 use std::sync::{Arc, Mutex};
 
 use fish_data::{
-    FISH, FISH_COUNT,
+    FISH, FISH_COUNT, Lure,
     protocol::{
-        KEY_CASTING, KEY_CAUGHT, KEY_HELLO, KEY_ROD, KEY_SAVE, KEY_SCENE, KEY_STATUS,
+        KEY_CASTING, KEY_CAUGHT, KEY_HELLO, KEY_LURE, KEY_ROD, KEY_SAVE, KEY_SCENE, KEY_STATUS,
         STATUS_ATTACHED, STATUS_ATTACHING, STATUS_MENU, STATUS_UNMAPPED, STATUS_WAITING, Save,
         decode_caught, hello_matches,
     },
@@ -43,6 +43,8 @@ pub struct Tracker {
     /// having given up on reading it; until it has said anything the rod counts as not equipped,
     /// or the pools would flash up as a save loads.
     pub rod: Option<bool>,
+    /// The lure on the line, once the reader has read it.
+    pub lure: Option<Lure>,
     /// Times each fish has been caught, when the reader can tell.
     pub caught: Option<[u32; FISH_COUNT]>,
     /// Times each fish has been clicked. Only used while `caught` is `None`.
@@ -66,6 +68,7 @@ impl Tracker {
             link: Link::Starting,
             scene: String::new(),
             rod: Some(false),
+            lure: None,
             caught: None,
             marks: [0; FISH_COUNT],
             slot: None,
@@ -89,6 +92,7 @@ impl Tracker {
         self.link = Link::Failed(why);
         self.scene.clear();
         self.rod = Some(false);
+        self.lure = None;
         self.caught = None;
         self.casting = None;
     }
@@ -173,6 +177,10 @@ impl Tracker {
                     Some(false) => "rod: not equipped, hiding the room's pools",
                     None => "rod: cannot be read, showing the room's pools regardless",
                 });
+            }
+            KEY_LURE => {
+                self.lure = value.parse().ok().map(Lure::from_state);
+                self.log(format!("lure: {:?}", self.lure));
             }
             KEY_CAUGHT => {
                 let now = decode_caught(value);
@@ -315,6 +323,18 @@ mod tests {
         // Not knowing is no reason to hide everything.
         t.set_variable(KEY_ROD, "");
         assert!(!t.rod_off());
+    }
+
+    #[test]
+    fn the_lure_is_unknown_until_it_is_read() {
+        let mut t = Tracker::new();
+        assert_eq!(t.lure, None);
+        t.set_variable(KEY_LURE, "2");
+        assert_eq!(t.lure, Some(Lure::Lifeblood));
+        t.set_variable(KEY_LURE, "1");
+        assert_eq!(t.lure, Some(Lure::Lava));
+        t.fail("gone");
+        assert_eq!(t.lure, None);
     }
 
     #[test]

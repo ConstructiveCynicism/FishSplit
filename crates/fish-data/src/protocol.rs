@@ -31,6 +31,9 @@ pub const KEY_CASTING: &str = "fishtally.casting";
 /// Whether the fishing rod is equipped: `"1"`, `"0"`, or `""` while that cannot be read. Outside
 /// a save it keeps its last value.
 pub const KEY_ROD: &str = "fishtally.rod";
+/// The lure on the line, as the game numbers it ([`crate::Lure`]). Not set until it has been
+/// read; after that it keeps its last value.
+pub const KEY_LURE: &str = "fishtally.lure";
 
 /// No Silksong process.
 pub const STATUS_WAITING: &str = "waiting";

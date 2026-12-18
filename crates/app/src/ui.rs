@@ -9,7 +9,7 @@ use std::{
 };
 
 use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Rect, RichText, Sense, Ui, Vec2};
-use fish_data::{FISH, FISH_COUNT, Fish, GROUPS, fish_in_group};
+use fish_data::{FISH, FISH_COUNT, Fish, GROUPS, Lure, catchable, fish_in_group};
 use livesplit_hotkey::KeyCode;
 
 use crate::{
@@ -142,6 +142,7 @@ struct Snapshot {
     rod: Option<bool>,
     /// `Tracker::rod_off`.
     rod_off: bool,
+    lure: Option<Lure>,
     caught: Option<[u32; FISH_COUNT]>,
     marks: [u32; FISH_COUNT],
     casts: u32,
@@ -245,6 +246,7 @@ impl App {
             scene: t.fishing_in().to_owned(),
             rod: t.rod,
             rod_off: t.rod_off(),
+            lure: t.lure,
             caught: t.caught,
             marks: t.marks,
             casts: t.casts,
@@ -306,10 +308,12 @@ impl App {
     fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) -> (bool, f32) {
         let (view, colors) = (&self.config.view, &self.config.view.colors);
         // AVAILABLE and CAUGHT are about the room Hornet is in: of the fish its pools can give,
-        // how many are still needed and how many are already caught. TOTAL is everything caught.
+        // how many are still needed (and bite on the lure that is on) and how many are already
+        // caught. TOTAL is everything caught.
         let here = |i: &usize| FISH[*i].in_scene(&snap.scene);
+        let bites = |i: &usize| catchable(*i, &snap.scene, snap.lure);
         let is_caught = |i: &usize| self.count(snap, *i) > 0;
-        let available = (0..FISH_COUNT).filter(here).filter(|i| !is_caught(i)).count();
+        let available = (0..FISH_COUNT).filter(bites).filter(|i| !is_caught(i)).count();
         let caught = (0..FISH_COUNT).filter(here).filter(is_caught).count();
         let total = (0..FISH_COUNT).filter(is_caught).count();
 
@@ -518,7 +522,7 @@ impl App {
             let view = &self.config.view;
             let (fill, paint) = if count > 0 {
                 (colors.caught, colors.caught.color())
-            } else if FISH[i].in_scene(&snap.scene) {
+            } else if catchable(i, &snap.scene, snap.lure) {
                 (colors.here, colors.here.color())
             } else {
                 let needed = view.needed_cell(i, groups);

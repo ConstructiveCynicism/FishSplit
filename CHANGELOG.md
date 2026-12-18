@@ -1,4 +1,5 @@
 ### unreleased
+- a fish that will not bite on the lure you have on is no longer counted in AVAILABLE or highlighted: the Lifeblood fish need the Lifeblood lure, lava pools need the lava lure, and the lava lure catches nothing in water
 - hotkeys work while other modifier keys are held (a hotkey on `F5` fires with Shift down for the game), and no longer go dead after Windows loses track of a modifier, as after Win+L; what is bound and each press is written to the log
 - the counts and group headings sit in the middle of their line whatever the font, and the status dot and the space between the counts grow and shrink with their font size
 - all fish are hidden while you are in a save without the Linecaster equipped (can be turned off in Settings); quitting to the menu leaves what was showing

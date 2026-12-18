@@ -71,9 +71,13 @@ fn main() {
             })
             .collect();
         assert!(fish.is_sorted(), "group {:?}: fish are not in journal order", g.id);
+        // A pool is lava or water, and no fish lives in both but the "somewhat-lava" ones.
+        let rods = |wanted: &[&str]| fish.iter().any(|&i| wanted.contains(&&*data.fish[i].rod));
+        let lava = rods(&["lava"]);
+        assert!(!(lava && rods(&["", "lifeblood"])), "group {:?} is both lava and water", g.id);
         writeln!(
             out,
-            "    Group {{ id: {:?}, name: {:?}, scenes: &{:?}, fish: &{:?} }},",
+            "    Group {{ id: {:?}, name: {:?}, scenes: &{:?}, fish: &{:?}, lava: {lava} }},",
             g.id, g.name, g.scenes, fish
         )
         .unwrap();

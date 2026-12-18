@@ -47,6 +47,7 @@ pub struct Game<'a> {
     state: UnityPointer<2>,
     slot: UnityPointer<2>,
     play_time: UnityPointer<3>,
+    lure: UnityPointer<3>,
 }
 
 impl<'a> Game<'a> {
@@ -75,6 +76,11 @@ impl<'a> Game<'a> {
                 "GameManager",
                 0,
                 &["_instance", "playerData", "playTime"],
+            ),
+            lure: UnityPointer::new(
+                "GameManager",
+                0,
+                &["_instance", "playerData", "LinecasterToolState"],
             ),
         }
     }
@@ -105,6 +111,12 @@ impl<'a> Game<'a> {
         let slot: i32 = self.slot.deref(self.process, &self.module, &self.image).ok()?;
         let time: f32 = self.play_time.deref(self.process, &self.module, &self.image).ok()?;
         Some(Save { slot, new: time == 0.0 })
+    }
+
+    /// `PlayerData.LinecasterToolState`: which lure the Linecaster is set to (the field is from
+    /// Silksong 1.1.33404's Assembly-CSharp). `None` when it cannot be read.
+    pub fn lure(&self) -> Option<i32> {
+        self.lure.deref(self.process, &self.module, &self.image).ok()
     }
 
     /// `HeroController.cState.lineCasterActive`: true from the throw of a cast until the line is

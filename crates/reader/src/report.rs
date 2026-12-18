@@ -6,7 +6,8 @@ use alloc::string::String;
 use fish_data::{
     FISH_COUNT,
     protocol::{
-        KEY_CASTING, KEY_CAUGHT, KEY_ROD, KEY_SAVE, KEY_SCENE, KEY_STATUS, Save, encode_caught,
+        KEY_CASTING, KEY_CAUGHT, KEY_LURE, KEY_ROD, KEY_SAVE, KEY_SCENE, KEY_STATUS, Save,
+        encode_caught,
     },
 };
 
@@ -17,11 +18,20 @@ pub struct Report {
     caught: Option<Option<[u32; FISH_COUNT]>>,
     casting: Option<Option<bool>>,
     rod: Option<Option<bool>>,
+    lure: Option<i32>,
 }
 
 impl Report {
     pub fn new() -> Self {
-        Self { status: None, save: None, scene: None, caught: None, casting: None, rod: None }
+        Self {
+            status: None,
+            save: None,
+            scene: None,
+            caught: None,
+            casting: None,
+            rod: None,
+            lure: None,
+        }
     }
 
     pub fn status(&mut self, status: &'static str) {
@@ -65,6 +75,13 @@ impl Report {
         if self.rod != Some(equipped) {
             self.rod = Some(equipped);
             asr::timer::set_variable(KEY_ROD, flag(equipped));
+        }
+    }
+
+    pub fn lure(&mut self, lure: i32) {
+        if self.lure != Some(lure) {
+            self.lure = Some(lure);
+            asr::timer::set_variable(KEY_LURE, &alloc::format!("{lure}"));
         }
     }
 }

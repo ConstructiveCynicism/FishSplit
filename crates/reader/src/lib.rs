@@ -90,6 +90,7 @@ fn report_play(
     let scene = game.scene_name().unwrap_or_default();
     let caught = fish.read(game, &scene);
     let equipped = rod.equipped(game);
+    let lure = game.lure();
     // The save was left while it was being read: what came back is not the save's, and would
     // stand for as long as the menu is up.
     if game.in_save() != Some(true) {
@@ -99,6 +100,10 @@ fn report_play(
     *rod_failed = if equipped.is_some() { 0 } else { rod_failed.saturating_add(1) };
     if equipped.is_some() || *rod_failed == ROD_GIVES_UP {
         report.rod(equipped);
+    }
+    // A read that failed leaves the last lure standing.
+    if let Some(lure) = lure {
+        report.lure(lure);
     }
     report.scene(&scene);
     report.status(if fish::MAPPED { STATUS_ATTACHED } else { STATUS_UNMAPPED });

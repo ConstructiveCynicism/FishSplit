@@ -22,11 +22,50 @@ pub struct Group {
     pub scenes: &'static [&'static str],
     /// Indices into [`FISH`] of the fish the group can give, ascending.
     pub fish: &'static [usize],
+    /// A pool of lava, not of water: the group of the fish only lava gives.
+    pub lava: bool,
 }
 
 impl Group {
     pub fn in_scene(&self, scene: &str) -> bool {
         self.scenes.contains(&scene)
+    }
+
+    /// Whether a fish of this group can come out of it on that lure.
+    fn gives(&self, fish: usize, lure: Lure) -> bool {
+        match lure {
+            Lure::Lava => self.lava,
+            _ if self.lava => false,
+            lure => FISH[fish].rod != Rod::Lifeblood || lure == Lure::Lifeblood,
+        }
+    }
+}
+
+/// What is on the end of the line: `PlayerData.LinecasterToolState`.
+///
+/// From Silksong 1.1.33404. A fish that names a lure (`Reelbug.requiredLureType`; only the
+/// Lifeblood ones do) is left out of the draw on any other (`ReelbugGroup.GetReelbug`). The
+/// lure's own "Control" FSM fails a cast into lava unless it is the lava lure, and fails the
+/// lava lure's into water.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lure {
+    Basic,
+    Lava,
+    Lifeblood,
+}
+
+impl Lure {
+    /// The game takes a state it has no lure for as the basic one.
+    pub fn from_state(state: i32) -> Self {
+        match state {
+            1 => Self::Lava,
+            2 => Self::Lifeblood,
+            _ => Self::Basic,
+        }
+    }
+
+    pub fn state(self) -> i32 {
+        self as i32
     }
 }
 
@@ -67,6 +106,17 @@ impl Fish {
 }
 
 include!(concat!(env!("OUT_DIR"), "/table.rs"));
+
+/// Whether a room can give a fish on the lure that is on the line; on any lure when that is not
+/// known.
+pub fn catchable(fish: usize, scene: &str, lure: Option<Lure>) -> bool {
+    let Some(lure) = lure else { return FISH[fish].in_scene(scene) };
+    let mut pools =
+        GROUPS.iter().filter(|g| g.in_scene(scene) && g.fish.contains(&fish)).peekable();
+    // The two lists come from different sheets: a fish the room has, in a pool none knows of,
+    // is not hidden for that.
+    FISH[fish].in_scene(scene) && (pools.peek().is_none() || pools.any(|g| g.gives(fish, lure)))
+}
 
 /// Index into [`FISH`] of the fish with this code name.
 pub fn index_of(id: &str) -> Option<usize> {
@@ -111,6 +161,40 @@ mod tests {
                 assert!(f.in_scene(s), "{}: best scene {s} is not in its scenes", f.id);
             }
         }
+    }
+
+    #[test]
+    fn a_fish_needs_its_lure_and_lava_its_own() {
+        let fish = |id| index_of(id).unwrap();
+        // A water pool with a Lifeblood fish and ordinary ones.
+        let (scene, blue, plain) = (
+            "Bay_Cave_10",
+            fish("Deep Worm"),
+            GROUPS
+                .iter()
+                .find(|g| g.id == "bay-kelp-deep")
+                .and_then(|g| g.fish.iter().copied().find(|&i| FISH[i].rod == Rod::Any))
+                .unwrap(),
+        );
+        assert!(catchable(blue, scene, None) && catchable(plain, scene, None));
+        assert!(!catchable(blue, scene, Some(Lure::Basic)));
+        assert!(catchable(blue, scene, Some(Lure::Lifeblood)));
+        assert!(catchable(plain, scene, Some(Lure::Basic)));
+        assert!(catchable(plain, scene, Some(Lure::Lifeblood)));
+        assert!(!catchable(plain, scene, Some(Lure::Lava)));
+        // Lava takes the lava lure and nothing else.
+        let rock = GROUPS.iter().find(|g| g.id == "lava-cauldron-core").unwrap().fish[0];
+        assert!(catchable(rock, "Under_18", Some(Lure::Lava)));
+        assert!(!catchable(rock, "Under_18", Some(Lure::Basic)));
+        assert!(!catchable(rock, "Under_18", Some(Lure::Lifeblood)));
+        // In lava and in a few ponds: each on its own lure.
+        let worm = fish("Bone Worm Tiny");
+        assert!(catchable(worm, "Tut_02", Some(Lure::Basic)));
+        assert!(!catchable(worm, "Tut_02", Some(Lure::Lava)));
+        assert!(!catchable(worm, "Nowhere", Some(Lure::Basic)));
+        assert_eq!(GROUPS.iter().filter(|g| g.lava).count(), 12);
+        assert_eq!(Lure::from_state(Lure::Lifeblood.state()), Lure::Lifeblood);
+        assert_eq!(Lure::from_state(7), Lure::Basic);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use eframe::egui::Color32;
-use fish_data::{FISH_COUNT, GROUP_COUNT, GROUPS};
+use fish_data::{FISH, FISH_COUNT, GROUP_COUNT, GROUPS};
 use serde::{Deserialize, Serialize};
 
 use crate::{MEMORY, color::Rgb, theme};
@@ -46,6 +46,10 @@ pub struct ViewConfig {
     pub hide_without_rod: bool,
     /// Group id shown in [`Mode::Single`], with the others of its room if it was entered.
     pub focus: String,
+    /// Shift+click marks a fish as rare; the marked ones get a border and a count of their own.
+    pub rare_fish: bool,
+    /// Code names of the fish marked as rare.
+    pub rare: BTreeSet<String>,
     /// Drop a fish from the window once it is caught, leaving only what is still needed.
     pub hide_caught: bool,
     /// A heading per group, each group starting its own row. Off gives one unbroken grid.
@@ -102,6 +106,8 @@ pub struct Colors {
     pub caught_text: Rgb,
     pub total_text: Rgb,
     pub casts_text: Rgb,
+    /// The border of a fish marked as rare, and the RARE count.
+    pub rare: Rgb,
     pub heading_text: Rgb,
     /// Around the text and the dot that are drawn straight on the background.
     pub outline: Rgb,
@@ -118,6 +124,7 @@ impl Default for Colors {
             caught_text: Rgb([0xf2, 0xb5, 0x30]),
             total_text: Rgb([0xd6, 0xda, 0xe2]),
             casts_text: Rgb([0x9a, 0xd9, 0x8c]),
+            rare: Rgb([0xc7, 0x7d, 0xff]),
             heading_text: Rgb([0xd6, 0xda, 0xe2]),
             outline: Rgb([0x00, 0x00, 0x00]),
         }
@@ -161,6 +168,8 @@ impl Default for ViewConfig {
             focus: GROUPS[0].id.to_owned(),
             only_room: false,
             hide_without_rod: true,
+            rare_fish: false,
+            rare: BTreeSet::new(),
             hide_caught: false,
             show_headers: false,
             show_status: true,
@@ -184,6 +193,17 @@ impl Default for ViewConfig {
 }
 
 impl ViewConfig {
+    /// Whether a fish is marked as rare, and such marks are in use.
+    pub fn is_rare(&self, fish: usize) -> bool {
+        self.rare_fish && self.rare.contains(FISH[fish].id)
+    }
+
+    pub fn toggle_rare(&mut self, fish: usize) {
+        if !self.rare.remove(FISH[fish].id) {
+            self.rare.insert(FISH[fish].id.to_owned());
+        }
+    }
+
     pub fn focus_index(&self) -> usize {
         GROUPS.iter().position(|g| g.id == self.focus).unwrap_or(0)
     }

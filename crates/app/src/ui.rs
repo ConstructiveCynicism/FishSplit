@@ -316,6 +316,8 @@ impl App {
         let available = (0..FISH_COUNT).filter(bites).filter(|i| !is_caught(i)).count();
         let caught = (0..FISH_COUNT).filter(here).filter(is_caught).count();
         let total = (0..FISH_COUNT).filter(is_caught).count();
+        let rare = (0..FISH_COUNT).filter(|i| view.is_rare(*i));
+        let (rare_caught, rare) = (rare.clone().filter(is_caught).count(), rare.count());
 
         let font = FontId::new(view.text.counter_size, fonts::family());
         let lay_out = |text: String, color: Rgb| {
@@ -330,6 +332,7 @@ impl App {
                 colors.available_text,
             ),
             (MEMORY && view.show_caught, format!("CAUGHT: {caught}"), colors.caught_text),
+            (view.rare_fish, format!("RARE: {rare_caught}/{rare}"), colors.rare),
             (view.show_total, format!("TOTAL: {total}"), colors.total_text),
         ] {
             if shown {
@@ -513,6 +516,7 @@ impl App {
         let (area, response) = ui.allocate_exact_size(size, Sense::click());
         let pointer = response.interact_pointer_pos();
         let clicked = response.clicked().then_some(pointer).flatten();
+        let marking_rare = self.config.view.rare_fish && ui.input(|i| i.modifiers.shift);
         let right_clicked = response.secondary_clicked().then_some(pointer).flatten();
 
         for (n, &i) in fish.iter().enumerate() {
@@ -532,12 +536,24 @@ impl App {
                 ui.painter().rect_filled(rect, CornerRadius::ZERO, paint);
                 self.cell_rects.push(rect);
                 paint_cell(ui, rect, &FISH[i], self.icons.get(i), fill, name_size);
+                if view.is_rare(i) {
+                    let stroke =
+                        egui::Stroke::new((cell / 16.0).round().max(2.0), colors.rare.color());
+                    ui.painter().rect_stroke(
+                        rect,
+                        CornerRadius::ZERO,
+                        stroke,
+                        egui::StrokeKind::Inside,
+                    );
+                }
                 if show_dupes && count > 1 {
                     paint_dupes(ui, rect, fill, count, dupes_size, outline);
                 }
             }
             let on_this = |at: Option<egui::Pos2>| at.is_some_and(|at| rect.contains(at));
-            if snap.caught.is_none() && on_this(clicked) {
+            if marking_rare && on_this(clicked) {
+                self.config.view.toggle_rare(i);
+            } else if snap.caught.is_none() && on_this(clicked) {
                 self.shared.lock().unwrap().mark(i);
             }
             // With nothing to clear it opens Settings if that is the only way in, and otherwise
@@ -603,6 +619,16 @@ impl App {
             });
         });
         ui.checkbox(&mut view.show_dupes, "Dupe counter (x2 on a fish caught more than once)");
+        ui.horizontal(|ui| {
+            ui.checkbox(
+                &mut view.rare_fish,
+                "Rare fish: Shift+click a fish to mark it, RARE counts them",
+            )
+            .on_hover_text("Marked fish get a border; RARE is how many of them are caught");
+            if ui.add_enabled(!view.rare.is_empty(), egui::Button::new("Unmark all")).clicked() {
+                view.rare.clear();
+            }
+        });
         ui.checkbox(&mut view.always_on_top, "Always on top");
 
         ui.separator();
@@ -622,6 +648,7 @@ impl App {
                 ("CAUGHT text", &mut view.colors.caught_text),
                 ("TOTAL text", &mut view.colors.total_text),
                 ("CASTS text", &mut view.colors.casts_text),
+                ("Rare fish border and RARE text", &mut view.colors.rare),
                 ("Group heading text", &mut view.colors.heading_text),
                 ("Text outline", &mut view.colors.outline),
             ] {
@@ -1400,16 +1427,26 @@ mod tests {
     /// Presses and releases a mouse button over the first fish. Returns whether the click was
     /// taken by the fish, rather than left to open Settings.
     fn click_first_fish(ctx: &egui::Context, app: &mut App, button: egui::PointerButton) -> bool {
+        click_first_fish_holding(ctx, app, button, egui::Modifiers::NONE)
+    }
+
+    fn click_first_fish_holding(
+        ctx: &egui::Context,
+        app: &mut App,
+        button: egui::PointerButton,
+        modifiers: egui::Modifiers,
+    ) -> bool {
         let pos = egui::pos2(20.0, 20.0);
         let mut taken = false;
         app.cleared_fish = false;
         for pressed in [None, Some(true), Some(false)] {
-            let mut events = vec![egui::Event::PointerMoved(pos)];
+            let mut events =
+                vec![egui::Event::ModifiersChanged(modifiers), egui::Event::PointerMoved(pos)];
             events.extend(pressed.map(|pressed| egui::Event::PointerButton {
                 pos,
                 button,
                 pressed,
-                modifiers: egui::Modifiers::NONE,
+                modifiers,
             }));
             let screen = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 800.0));
             let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
@@ -1421,6 +1458,36 @@ mod tests {
             taken |= app.cleared_fish;
         }
         taken
+    }
+
+    #[test]
+    fn shift_click_marks_a_fish_as_rare_when_that_is_on() {
+        use egui::{Modifiers, PointerButton::Primary};
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let strip = |app: &mut App| {
+            let snap = app.snapshot();
+            draw(&ctx, |ui| {
+                app.status_bar(ui, &snap);
+            })
+        };
+        // Off: a click is a click, whatever is held.
+        click_first_fish_holding(&ctx, &mut app, Primary, Modifiers::SHIFT);
+        assert!(app.config.view.rare.is_empty());
+        assert_eq!(app.snapshot().marks[0], 1);
+        assert!(!strip(&mut app).iter().any(|t| t.starts_with("RARE")));
+
+        app.config.view.rare_fish = true;
+        click_first_fish_holding(&ctx, &mut app, Primary, Modifiers::SHIFT);
+        assert!(app.config.view.is_rare(0));
+        // Marking is not catching.
+        assert_eq!(app.snapshot().marks[0], 1);
+        assert!(strip(&mut app).contains(&"RARE: 1/1".to_owned()));
+        app.config.view.toggle_rare(1);
+        assert!(strip(&mut app).contains(&"RARE: 1/2".to_owned()));
+        click_first_fish_holding(&ctx, &mut app, Primary, Modifiers::SHIFT);
+        assert!(!app.config.view.is_rare(0));
+        assert!(strip(&mut app).contains(&"RARE: 0/1".to_owned()));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 [package]
-name = "fishtally-reader"
+name = "fishsplit-reader"
 description = "Reads Silksong's memory for the fish tracker. A LiveSplit Auto Splitting Runtime (ASR) wasm module."
 version.workspace = true
 edition.workspace = true

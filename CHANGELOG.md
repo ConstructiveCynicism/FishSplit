@@ -1,4 +1,5 @@
 ### unreleased
+- renamed to FishSplit: the program, its window, and its settings folder and log file (settings from before the rename are not carried over)
 - rare fish (off by default): with it on in Settings, Shift+click a fish to mark it as rare; marked fish get a border and a RARE count of how many of them are caught
 - a fish that will not bite on the lure you have on is no longer counted in AVAILABLE or highlighted: the Lifeblood fish need the Lifeblood lure, lava pools need the lava lure, and the lava lure catches nothing in water
 - hotkeys work while other modifier keys are held (a hotkey on `F5` fires with Shift down for the game), and no longer go dead after Windows loses track of a modifier, as after Win+L; what is bound and each press is written to the log

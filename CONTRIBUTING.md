@@ -38,7 +38,7 @@ Pull requests go against `main`, one change each, with a line under `### unrelea
 
 ## Copyright/Licensing
 
-All original Silksong Fish Tally code is licensed as MIT and copyrighted to ConstructiveCynicism.
+All original FishSplit code is licensed as MIT and copyrighted to ConstructiveCynicism.
 
 Any code contributions you make thus must either:
 - Be derived from an open-source, publicly-licensed codebase, compatible with the MIT License, with proper attributions added to `THIRD-PARTY-NOTICES.md`. Copyright statements should be modified to include the original author.

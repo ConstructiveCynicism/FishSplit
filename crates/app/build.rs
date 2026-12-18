@@ -3,7 +3,7 @@
 //!
 //! Without the `memory` feature there is no reader, and none is built.
 //!
-//! FISHTALLY_READER_WASM=<path> skips the nested build and embeds that file instead.
+//! FISHSPLIT_READER_WASM=<path> skips the nested build and embeds that file instead.
 
 use std::{
     env, fs,
@@ -18,15 +18,15 @@ fn main() {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let embedded = out_dir.join("reader.wasm");
 
-    println!("cargo::rerun-if-env-changed=FISHTALLY_READER_WASM");
+    println!("cargo::rerun-if-env-changed=FISHSPLIT_READER_WASM");
     // main.rs reads it with option_env!.
-    println!("cargo::rerun-if-env-changed=FISHTALLY_VERSION");
+    println!("cargo::rerun-if-env-changed=FISHSPLIT_VERSION");
     for watched in ["crates/reader", "crates/fish-data", "data/fish.toml", "Cargo.lock"] {
         println!("cargo::rerun-if-changed={}", root.join(watched).display());
     }
 
     if env::var_os("CARGO_FEATURE_MEMORY").is_some() {
-        let built = match env::var_os("FISHTALLY_READER_WASM") {
+        let built = match env::var_os("FISHSPLIT_READER_WASM") {
             Some(path) => PathBuf::from(path),
             None => build_reader(&root, &out_dir),
         };
@@ -48,8 +48,8 @@ fn executable_icon(ico: &Path) {
     println!("cargo::rerun-if-changed={}", ico.display());
     winresource::WindowsResource::new()
         .set_icon(ico.to_str().unwrap())
-        .set("FileDescription", "Silksong Fish Tally")
-        .set("ProductName", "Silksong Fish Tally")
+        .set("FileDescription", "FishSplit")
+        .set("ProductName", "FishSplit")
         .compile()
         .expect("the Windows SDK's resource compiler runs");
 }
@@ -81,7 +81,7 @@ fn build_reader(root: &Path, out_dir: &Path) -> PathBuf {
     let mut cargo = Command::new(env::var_os("CARGO").unwrap());
     cargo
         .current_dir(root)
-        .args(["build", "--release", "--package", "fishtally-reader", "--target", TARGET])
+        .args(["build", "--release", "--package", "fishsplit-reader", "--target", TARGET])
         .arg("--target-dir")
         .arg(&target_dir)
         // The outer build's flags are for the host, not for wasm.
@@ -97,5 +97,5 @@ fn build_reader(root: &Path, out_dir: &Path) -> PathBuf {
         "building the memory reader failed. It needs the wasm target: \
          `rustup target add {TARGET}` (rust-toolchain.toml installs it for rustup users)."
     );
-    target_dir.join(TARGET).join("release").join("fishtally_reader.wasm")
+    target_dir.join(TARGET).join("release").join("fishsplit_reader.wasm")
 }

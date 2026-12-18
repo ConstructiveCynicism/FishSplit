@@ -1,7 +1,7 @@
 //! The log: a text file beside the settings file, nothing on screen.
 //!
-//! Each start begins a fresh `SilksongFishTally.log` and keeps the previous run's as
-//! `SilksongFishTally.old.log`, so the file a runner is asked to send is short and the run
+//! Each start begins a fresh `FishSplit.log` and keeps the previous run's as
+//! `FishSplit.old.log`, so the file a runner is asked to send is short and the run
 //! before a crash is not lost.
 
 use std::{
@@ -17,7 +17,7 @@ use crate::config;
 static FILE: OnceLock<Mutex<File>> = OnceLock::new();
 
 pub fn path() -> Option<PathBuf> {
-    Some(config::path()?.with_file_name("SilksongFishTally.log"))
+    Some(config::path()?.with_file_name("FishSplit.log"))
 }
 
 /// Opens the log. Until this is called (and in tests) [`write`] does nothing.

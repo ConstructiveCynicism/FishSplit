@@ -7,8 +7,8 @@
 # all three have uploaded - nobody can download a release that is missing a platform.
 #
 # Verifying a download (see SECURITY.md):
-#   gh attestation verify SilksongFishTally-windows-x64.exe --repo ConstructiveCynicism/Silksong-FishTally
-#   sha256sum -c SilksongFishTally-linux-x64.tar.gz.sha256
+#   gh attestation verify FishSplit-windows-x64.exe --repo ConstructiveCynicism/Silksong-FishTally
+#   sha256sum -c FishSplit-linux-x64.tar.gz.sha256
 #
 # workflow_dispatch runs the same builds and uploads the artifacts without publishing a release.
 
@@ -54,7 +54,7 @@ jobs:
         cargo fmt --all -- --check
         cargo clippy --locked --all-targets -- -D warnings
         cargo clippy --locked --all-targets --no-default-features -- -D warnings
-        cargo clippy --locked -p fishtally-reader --target wasm32-unknown-unknown -- -D warnings
+        cargo clippy --locked -p fishsplit-reader --target wasm32-unknown-unknown -- -D warnings
 
     - name: Test
       run: |
@@ -120,7 +120,7 @@ jobs:
     - name: Upload build artifact
       uses: actions/upload-artifact@v7
       with:
-        name: SilksongFishTally-${{ github.ref_name }}-${{ matrix.platform }}
+        name: FishSplit-${{ github.ref_name }}-${{ matrix.platform }}
         path: dist/
         if-no-files-found: error
 

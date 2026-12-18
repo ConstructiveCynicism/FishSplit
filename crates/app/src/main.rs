@@ -1,4 +1,4 @@
-//! Silksong Fish Tally: a window of the journal's 60 fish, lit as they are caught.
+//! FishSplit: a window of the journal's 60 fish, lit as they are caught.
 
 // No console window behind the tracker on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -31,14 +31,14 @@ const BUILD: &str = if MEMORY { "" } else { " (no memory reading)" };
 const READER_WASM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/reader.wasm"));
 
 /// "0.1.0", or "0.1.0-ci.42+abc1234" for a CI test build (see .github/workflows/ci.yml).
-pub const VERSION: &str = match option_env!("FISHTALLY_VERSION") {
+pub const VERSION: &str = match option_env!("FISHSPLIT_VERSION") {
     Some(v) => v,
     None => env!("CARGO_PKG_VERSION"),
 };
 
 #[cfg(feature = "memory")]
 const USAGE: &str = "\
-Usage: SilksongFishTally [OPTIONS]
+Usage: FishSplit [OPTIONS]
 
   --demo            Made-up catches instead of reading the game (for working on the window)
   --reader <FILE>   Run this reader .wasm instead of the built-in one
@@ -48,7 +48,7 @@ Usage: SilksongFishTally [OPTIONS]
 
 #[cfg(not(feature = "memory"))]
 const USAGE: &str = "\
-Usage: SilksongFishTally [OPTIONS]
+Usage: FishSplit [OPTIONS]
 
   --settings        Start with the Settings window open
   --version         Print the version
@@ -109,7 +109,7 @@ fn main() -> ExitCode {
     }
 
     logfile::init();
-    logfile::write(&format!("Silksong Fish Tally {VERSION}{BUILD}"));
+    logfile::write(&format!("FishSplit {VERSION}{BUILD}"));
     match ui::run(source, settings_open) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

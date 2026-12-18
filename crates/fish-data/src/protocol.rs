@@ -14,26 +14,26 @@ pub const VERSION: u32 = 2;
 
 /// `"<VERSION>:<TABLE_HASH as hex>"`, set once at start. A reader built from another fish list
 /// would report counts for other fish at the same positions; the hash catches that.
-pub const KEY_HELLO: &str = "fishtally.hello";
+pub const KEY_HELLO: &str = "fishsplit.hello";
 /// One of the `STATUS_*` values.
-pub const KEY_STATUS: &str = "fishtally.status";
+pub const KEY_STATUS: &str = "fishsplit.status";
 /// Which save is being played, as [`Save::encode`] writes it, `""` while none is. Set on
 /// entering a save, before anything read from it.
-pub const KEY_SAVE: &str = "fishtally.save";
+pub const KEY_SAVE: &str = "fishsplit.save";
 /// The scene Hornet is in. Outside a save it keeps its last value.
-pub const KEY_SCENE: &str = "fishtally.scene";
+pub const KEY_SCENE: &str = "fishsplit.scene";
 /// Times each fish has been caught: [`FISH_COUNT`] decimal counts joined by commas, in table
 /// order. `""` while the reader cannot read them. Outside a save it keeps its last value.
-pub const KEY_CAUGHT: &str = "fishtally.caught";
+pub const KEY_CAUGHT: &str = "fishsplit.caught";
 /// Whether Hornet has the fishing line out: `"1"`, `"0"`, or `""` while that cannot be read.
 /// A change from `"0"` to `"1"` is a new cast; the app does the counting.
-pub const KEY_CASTING: &str = "fishtally.casting";
+pub const KEY_CASTING: &str = "fishsplit.casting";
 /// Whether the fishing rod is equipped: `"1"`, `"0"`, or `""` while that cannot be read. Outside
 /// a save it keeps its last value.
-pub const KEY_ROD: &str = "fishtally.rod";
+pub const KEY_ROD: &str = "fishsplit.rod";
 /// The lure on the line, as the game numbers it ([`crate::Lure`]). Not set until it has been
 /// read; after that it keeps its last value.
-pub const KEY_LURE: &str = "fishtally.lure";
+pub const KEY_LURE: &str = "fishsplit.lure";
 
 /// No Silksong process.
 pub const STATUS_WAITING: &str = "waiting";

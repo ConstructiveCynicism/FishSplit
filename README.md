@@ -1,4 +1,4 @@
-# Silksong Fish Tally
+# FishSplit
 
 A stream-friendly window of the 60 fish in Hollow Knight: Silksong's journal, for speedruns that catch them all. It reads the running game, so the grid fills in by itself as fish are caught.
 
@@ -15,7 +15,7 @@ The window is always exactly the size of its cells: set cells per row for a fixe
 
 Right-click anywhere in the window, or click the dot in the top left, for `Settings` (its own window). It has cell size, cells per row, gap, every colour (cells, counter text, headings, and the window background - pick a flat colour to key out in OBS), the font (any font installed on your system) and text sizes, the text outline, the dupe counter, group headings, hide-once-caught, and always-on-top. Everything is saved to `config.toml`.
 
-The dot in the top left is green while you are in a save file, blue while you are in one without the Linecaster equipped, yellow while the game is open but you are not in one, and red while the game is not running. Quitting to the menu leaves the tally as it was: resume the same save and it carries on; load another slot or start a new file and everything resets. The counts beside it can each be turned off. In a narrow window the strip drops the `/60`, then puts the counts on more lines; there is no other status text. What the tool is doing goes to `SilksongFishTally.log` beside the settings file (paths are under `About` in Settings) - send that file when reporting a problem.
+The dot in the top left is green while you are in a save file, blue while you are in one without the Linecaster equipped, yellow while the game is open but you are not in one, and red while the game is not running. Quitting to the menu leaves the tally as it was: resume the same save and it carries on; load another slot or start a new file and everything resets. The counts beside it can each be turned off. In a narrow window the strip drops the `/60`, then puts the counts on more lines; there is no other status text. What the tool is doing goes to `FishSplit.log` beside the settings file (paths are under `About` in Settings) - send that file when reporting a problem.
 
 `Background transparency` fades out the window's background and the cells behind fish you still need, so whatever is behind the window shows through; at 100% they are gone. `Area theme` gives those cells the colour of the area the fish is in; one found in several of the areas showing takes the area with the most groups for it.
 

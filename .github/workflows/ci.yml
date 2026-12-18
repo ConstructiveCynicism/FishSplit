@@ -49,7 +49,7 @@ jobs:
       run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
 
     - name: Clippy (memory reader, wasm)
-      run: cargo clippy --locked -p fishtally-reader --target wasm32-unknown-unknown -- -D warnings
+      run: cargo clippy --locked -p fishsplit-reader --target wasm32-unknown-unknown -- -D warnings
 
     - name: Test
       run: cargo test --locked
@@ -101,7 +101,7 @@ jobs:
       run: |
         version="$(scripts/version.sh)-ci.${{ github.run_number }}"
         echo "version=$version" >> "$GITHUB_OUTPUT"
-        echo "FISHTALLY_VERSION=$version+${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+        echo "FISHSPLIT_VERSION=$version+${GITHUB_SHA::7}" >> "$GITHUB_ENV"
         echo "Building $version+${GITHUB_SHA::7}"
 
     - name: Build and package
@@ -111,7 +111,7 @@ jobs:
     - name: Upload test build
       uses: actions/upload-artifact@v7
       with:
-        name: SilksongFishTally-${{ steps.version.outputs.version }}-${{ matrix.platform }}
+        name: FishSplit-${{ steps.version.outputs.version }}-${{ matrix.platform }}
         path: dist/
         if-no-files-found: error
 

@@ -1,5 +1,5 @@
 [package]
-name = "silksong-fish-tally"
+name = "fishsplit"
 description = "Tracks which fish have been caught in a Silksong speedrun, read live from the game's memory."
 version.workspace = true
 edition.workspace = true
@@ -10,7 +10,7 @@ repository.workspace = true
 publish = false
 
 [[bin]]
-name = "SilksongFishTally"
+name = "FishSplit"
 path = "src/main.rs"
 
 [features]

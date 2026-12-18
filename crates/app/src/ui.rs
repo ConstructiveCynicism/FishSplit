@@ -55,7 +55,7 @@ pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
     #[cfg_attr(not(windows), expect(unused_mut))]
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Silksong Fish Tally")
+            .with_title("FishSplit")
             .with_icon(window_icon())
             // Whether a window can be see-through is settled when it is made, so it always can.
             .with_transparent(true)
@@ -66,7 +66,7 @@ pub fn run(source: Source, settings_open: bool) -> Result<(), String> {
     #[cfg(windows)]
     direct3d_only(&mut options);
     eframe::run_native(
-        "Silksong Fish Tally",
+        "FishSplit",
         options,
         Box::new(move |cc| {
             #[cfg(windows)]
@@ -750,7 +750,7 @@ impl App {
 
         ui.separator();
         ui.collapsing("About", |ui| {
-            ui.label(format!("Silksong Fish Tally {VERSION}{BUILD}"));
+            ui.label(format!("FishSplit {VERSION}{BUILD}"));
             for (what, path) in [("Settings", config::path()), ("Log", logfile::path())] {
                 if let Some(path) = path {
                     ui.label(format!("{what}: {}", path.display()));
@@ -885,7 +885,7 @@ impl eframe::App for App {
         // Its own window: the tally's is only as big as its cells.
         if self.settings_open {
             let window = egui::ViewportBuilder::default()
-                .with_title("Silksong Fish Tally - Settings")
+                .with_title("FishSplit - Settings")
                 .with_icon(self.window_icon.clone())
                 .with_transparent(false)
                 .with_inner_size([440.0, 680.0]);

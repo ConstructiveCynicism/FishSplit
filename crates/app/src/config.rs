@@ -63,7 +63,7 @@ impl Hotkeys {
 }
 
 pub fn path() -> Option<PathBuf> {
-    let dirs = ProjectDirs::from("", "", "SilksongFishTally")?;
+    let dirs = ProjectDirs::from("", "", "FishSplit")?;
     Some(dirs.config_dir().join("config.toml"))
 }
 

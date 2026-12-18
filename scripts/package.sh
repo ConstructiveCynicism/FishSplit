@@ -6,12 +6,12 @@
 #
 #   scripts/package.sh windows-x64 | linux-x64 | macos-universal
 #
-# FISHTALLY_VERSION, when set, is the version the build reports instead of Cargo.toml's
+# FISHSPLIT_VERSION, when set, is the version the build reports instead of Cargo.toml's
 # (CI sets it to "<version>-ci.<run>+<sha>").
 set -euo pipefail
 platform=${1:?usage: package.sh windows-x64|linux-x64|macos-universal}
 cd "$(dirname "$0")/.."
-bin=SilksongFishTally
+bin=FishSplit
 rm -rf dist && mkdir dist
 
 case "$platform" in

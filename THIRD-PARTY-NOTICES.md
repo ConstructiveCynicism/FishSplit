@@ -1,6 +1,6 @@
 # Third-party notices
 
-Silksong Fish Tally's own code is MIT licensed (`LICENSE`). It is built on, and refers to, the
+FishSplit's own code is MIT licensed (`LICENSE`). It is built on, and refers to, the
 work below. None of these projects endorse this tool.
 
 ## Code that ships in the release

@@ -23,7 +23,7 @@ fish-data = { path = "crates/fish-data" }
 lto = "thin"
 strip = true
 
-[profile.release.package.fishtally-reader]
+[profile.release.package.fishsplit-reader]
 opt-level = "s"
 
 # The app compiles the reader's wasm when it starts. With an unoptimized compiler (wasmtime's

@@ -620,11 +620,8 @@ impl App {
         });
         ui.checkbox(&mut view.show_dupes, "Dupe counter (x2 on a fish caught more than once)");
         ui.horizontal(|ui| {
-            ui.checkbox(
-                &mut view.rare_fish,
-                "Rare fish: Shift+click a fish to mark it, RARE counts them",
-            )
-            .on_hover_text("Marked fish get a border; RARE is how many of them are caught");
+            ui.checkbox(&mut view.rare_fish, "Rare fish: Shift+click a fish to mark it")
+                .on_hover_text("Marked fish get a border; RARE is how many of them are caught");
             if ui.add_enabled(!view.rare.is_empty(), egui::Button::new("Unmark all")).clicked() {
                 view.rare.clear();
             }

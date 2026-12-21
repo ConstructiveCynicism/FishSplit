@@ -21,7 +21,7 @@ use crate::{
     icons::Icons,
     logfile,
     state::{Link, Notify, Shared, Tracker},
-    view::{Action, Mode},
+    view::{Action, Mode, TimeMode},
 };
 
 /// Space kept clear between a fish's name and the edge of its cell.
@@ -329,9 +329,15 @@ impl App {
         let lay_out = |text: String, color: Rgb| {
             ui.painter().layout_no_wrap(text, font.clone(), color.color())
         };
+        let time = format!("TIME: {}", clock(snap.line_out));
         let mut counts = Vec::new();
         for (shown, label, color) in [
             (view.show_casts, format!("CASTS: {}", snap.casts), colors.casts_text),
+            (
+                MEMORY && view.show_time && view.time_mode == TimeMode::Always,
+                time.clone(),
+                colors.time_text,
+            ),
             (
                 MEMORY && view.show_available,
                 format!("AVAILABLE: {available}"),
@@ -348,15 +354,20 @@ impl App {
         let mut goal = view
             .show_total
             .then(|| lay_out(format!("TOTAL: {total}/{}", view.total_goal), colors.total_text));
-        // With every fish caught the counts have nothing left to say: the time the line was out
-        // takes their place.
-        if MEMORY && total >= view.total_goal {
-            counts =
-                vec![lay_out(format!("LINE OUT: {}", clock(snap.line_out)), colors.casts_text)];
+        // "End of Run": with every fish caught the counts have nothing left to say, and the
+        // time takes their place.
+        let ended = view.time_mode == TimeMode::EndOfRun && total >= view.total_goal;
+        if MEMORY && view.show_time && ended {
+            counts = vec![lay_out(time, colors.time_text)];
             goal = None;
-            if snap.line_is_out {
-                ui.ctx().request_repaint_after(Duration::from_millis(200));
-            }
+        }
+        // The clock runs between catches, when nothing else repaints the window.
+        if MEMORY
+            && view.show_time
+            && snap.line_is_out
+            && (ended || view.time_mode == TimeMode::Always)
+        {
+            ui.ctx().request_repaint_after(Duration::from_millis(200));
         }
 
         // The dot is as tall as the capitals beside it.
@@ -616,7 +627,7 @@ impl App {
         }
         ui.horizontal(|ui| {
             ui.checkbox(&mut view.show_total, "TOTAL, out of")
-                .on_hover_text("Everything caught so far. With all of them caught, the counts give way to the time the line was out");
+                .on_hover_text("Everything caught so far");
             ui.add(egui::DragValue::new(&mut view.total_goal).range(1..=999));
         });
         ui.horizontal(|ui| {
@@ -626,6 +637,25 @@ impl App {
                 self.shared.lock().unwrap().reset_casts();
             }
         });
+        if MEMORY {
+            let time = clock(self.shared.lock().unwrap().line_out());
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut view.show_time, format!("TIME ({time})"))
+                    .on_hover_text("Time spent with line out");
+                for (mode, label, hint) in [
+                    (TimeMode::Always, "Always", "A count of its own in the bar"),
+                    (
+                        TimeMode::EndOfRun,
+                        "End of Run",
+                        "In place of the counts, once TOTAL reaches the number it is out of",
+                    ),
+                ] {
+                    ui.add_enabled_ui(view.show_time, |ui| {
+                        ui.selectable_value(&mut view.time_mode, mode, label).on_hover_text(hint);
+                    });
+                }
+            });
+        }
         ui.horizontal(|ui| {
             ui.checkbox(&mut view.rare_fish, "RARE").on_hover_text(
                 "Shift+click a fish to mark it as rare. Marked fish get a border, and RARE \
@@ -788,6 +818,7 @@ impl App {
                 ("CAUGHT text", &mut colors.caught_text),
                 ("TOTAL text", &mut colors.total_text),
                 ("CASTS text", &mut colors.casts_text),
+                ("TIME text", &mut colors.time_text),
                 ("Rare fish border and RARE text", &mut colors.rare),
                 ("Group heading text", &mut colors.heading_text),
                 ("Text outline", &mut colors.outline),
@@ -1459,14 +1490,26 @@ mod tests {
         counts[0] = 0;
         snap.caught = Some(counts);
         snap.line_out = Duration::from_secs(247);
-        let mut strip = |snap: &Snapshot| {
+        let all = Some([1; FISH_COUNT]);
+        let mut strip = |show, mode, caught| {
+            (app.config.view.show_time, app.config.view.time_mode) = (show, mode);
+            snap.caught = caught;
             draw(&ctx, |ui| {
-                app.status_bar(ui, snap);
+                app.status_bar(ui, &snap);
             })
         };
-        assert!(strip(&snap).contains(&"TOTAL: 59/60".to_owned()));
-        snap.caught = Some([1; FISH_COUNT]);
-        assert_eq!(strip(&snap), ["LINE OUT: 4:07"]);
+        let time = "TIME: 4:07".to_owned();
+        // Off unless asked for, also at the end.
+        assert!(!strip(false, TimeMode::EndOfRun, all).contains(&time));
+        assert!(!strip(false, TimeMode::Always, all).contains(&time));
+        // Always: one of the counts, from the start.
+        let shown = strip(true, TimeMode::Always, Some(counts));
+        assert!(shown.contains(&time) && shown.contains(&"TOTAL: 59/60".to_owned()));
+        let shown = strip(true, TimeMode::Always, all);
+        assert!(shown.contains(&time) && shown.contains(&"TOTAL: 60/60".to_owned()));
+        // End of Run: nothing until every fish is caught, then nothing else.
+        assert!(!strip(true, TimeMode::EndOfRun, Some(counts)).contains(&time));
+        assert_eq!(strip(true, TimeMode::EndOfRun, all), [time]);
     }
 
     #[test]

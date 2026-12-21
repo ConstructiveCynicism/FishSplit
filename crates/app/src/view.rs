@@ -20,6 +20,17 @@ pub enum Mode {
     Single,
 }
 
+/// When TIME, the time the line has been out, is shown.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum TimeMode {
+    /// A count of its own in the strip.
+    #[default]
+    Always,
+    /// In place of all the counts, once TOTAL has reached its goal.
+    EndOfRun,
+}
+
 /// Everything a hotkey can do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -69,6 +80,9 @@ pub struct ViewConfig {
     pub total_goal: usize,
     /// CASTS: how many times the line has been thrown since the count was last reset.
     pub show_casts: bool,
+    /// TIME: how long the line has been out, shown as `time_mode` says.
+    pub show_time: bool,
+    pub time_mode: TimeMode,
     /// The "x2" on a fish caught more than once.
     pub show_dupes: bool,
     pub always_on_top: bool,
@@ -109,6 +123,7 @@ pub struct Colors {
     pub caught_text: Rgb,
     pub total_text: Rgb,
     pub casts_text: Rgb,
+    pub time_text: Rgb,
     /// The border of a fish marked as rare, and the RARE count.
     pub rare: Rgb,
     pub heading_text: Rgb,
@@ -127,6 +142,7 @@ impl Default for Colors {
             caught_text: Rgb([0xf2, 0xb5, 0x30]),
             total_text: Rgb([0xd6, 0xda, 0xe2]),
             casts_text: Rgb([0x9a, 0xd9, 0x8c]),
+            time_text: Rgb([0x9a, 0xd9, 0x8c]),
             rare: Rgb([0xc7, 0x7d, 0xff]),
             heading_text: Rgb([0xd6, 0xda, 0xe2]),
             outline: Rgb([0x00, 0x00, 0x00]),
@@ -181,6 +197,8 @@ impl Default for ViewConfig {
             show_total: true,
             total_goal: FISH_COUNT,
             show_casts: false,
+            show_time: false,
+            time_mode: TimeMode::Always,
             show_dupes: true,
             always_on_top: false,
             cell_size: 56.0,

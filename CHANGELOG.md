@@ -6,7 +6,7 @@
 - settings edited by hand to values outside what Settings allows are brought back into range, instead of freezing or crashing the tracker
 - when a game update leaves the tracker unable to tell whether a save is being played, the log names what it could not read
 - the dupe counter's setting is `DUPES`, with the number of extra catches so far beside it
-- the time the line has been out is tracked: once every fish is caught, `LINE OUT: 12:34` takes the place of the counts (it starts over with the cast counter)
+- `TIME` (off by default): the time spent with the line out, either `Always` as a count of its own or at the `End of Run`, in place of the counts once every fish is caught; Settings shows it beside the switch, and it starts over with the cast counter
 - Settings is in sections that open and close (Counters, Hotkeys, Groups, Display, Text, Color, About); explanations moved from the labels to hover text
 - `Hide program while Linecaster is unequipped` (was `Hide all fish...`) now hides the counts and the status dot too; the window keeps its size
 - renamed to FishSplit: the program, its window, and its settings folder and log file (settings from before the rename are not carried over)

@@ -19,6 +19,8 @@ fn main() {
     let embedded = out_dir.join("reader.wasm");
 
     println!("cargo::rerun-if-env-changed=FISHSPLIT_READER_WASM");
+    // Only the Windows executable carries it as a property.
+    #[cfg_attr(not(windows), expect(unused_variables))]
     let version = version(&root.join("Build.props"));
     for watched in ["crates/reader", "crates/fish-data", "data/fish.toml", "Cargo.lock"] {
         println!("cargo::rerun-if-changed={}", root.join(watched).display());

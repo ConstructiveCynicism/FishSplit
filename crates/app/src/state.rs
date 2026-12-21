@@ -1,6 +1,9 @@
 //! What the reader has reported, shared between the reader's thread and the window.
 
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 use fish_data::{
     FISH, FISH_COUNT, Lure,
@@ -55,6 +58,10 @@ pub struct Tracker {
     pub casting: Option<bool>,
     /// Casts seen since the tool started, another save was begun or the count was last reset.
     pub casts: u32,
+    /// How long the line has been out in all, up to when it last went out.
+    line_time: Duration,
+    /// When the line went out, while it is.
+    line_since: Option<Instant>,
 }
 
 pub type Shared = Arc<Mutex<Tracker>>;
@@ -74,6 +81,8 @@ impl Tracker {
             slot: None,
             casting: None,
             casts: 0,
+            line_time: Duration::ZERO,
+            line_since: None,
         }
     }
 
@@ -95,6 +104,31 @@ impl Tracker {
         self.lure = None;
         self.caught = None;
         self.casting = None;
+        self.line(false, Instant::now());
+    }
+
+    /// The time the line has been out since the cast counter was last at zero. The reader looks
+    /// twenty times a second, so it is good to about a twentieth.
+    pub fn line_out(&self) -> Duration {
+        self.line_time + self.line_since.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+
+    fn line(&mut self, out: bool, at: Instant) {
+        match (self.line_since, out) {
+            (None, true) => self.line_since = Some(at),
+            (Some(since), false) => {
+                self.line_time += at.duration_since(since);
+                self.line_since = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// The cast counter and the line's time start over together.
+    pub fn reset_casts(&mut self) {
+        self.casts = 0;
+        self.line_time = Duration::ZERO;
+        self.line_since = self.line_since.map(|_| Instant::now());
     }
 
     /// The scene whose pools are to be shown: none while the fishing rod is not equipped. If that
@@ -169,6 +203,7 @@ impl Tracker {
                     self.log(format!("cast {}", self.casts));
                 }
                 self.casting = now;
+                self.line(now == Some(true), Instant::now());
             }
             KEY_ROD => {
                 self.rod = flag(value);
@@ -198,7 +233,7 @@ impl Tracker {
     fn enter(&mut self, save: Save) {
         if save.new || self.slot.is_some_and(|slot| slot != save.slot) {
             self.log(format!("save: slot {}, starting over", save.slot));
-            self.casts = 0;
+            self.reset_casts();
             self.marks = [0; FISH_COUNT];
         } else {
             self.log(format!("save: slot {}", save.slot));
@@ -335,6 +370,30 @@ mod tests {
         assert_eq!(t.lure, Some(Lure::Lava));
         t.fail("gone");
         assert_eq!(t.lure, None);
+    }
+
+    #[test]
+    fn the_line_is_timed_while_it_is_out() {
+        let mut t = Tracker::new();
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        t.line(true, at(0));
+        t.line(true, at(1));
+        t.line(false, at(5));
+        t.line(false, at(6));
+        t.line(true, at(10));
+        t.line(false, at(12));
+        assert_eq!(t.line_out(), Duration::from_secs(7));
+        t.reset_casts();
+        assert_eq!(t.line_out(), Duration::ZERO);
+        // Counting while it is out, and stopped when the game is lost.
+        t.set_variable(KEY_CASTING, "1");
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(t.line_out() >= Duration::from_millis(20));
+        t.fail("gone");
+        let stood = t.line_out();
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(t.line_out(), stood);
     }
 
     #[test]

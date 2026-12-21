@@ -146,6 +146,9 @@ struct Snapshot {
     caught: Option<[u32; FISH_COUNT]>,
     marks: [u32; FISH_COUNT],
     casts: u32,
+    /// The line: whether it is out, and for how long it has been in all.
+    line_is_out: bool,
+    line_out: Duration,
 }
 
 struct App {
@@ -250,6 +253,8 @@ impl App {
             caught: t.caught,
             marks: t.marks,
             casts: t.casts,
+            line_is_out: t.casting == Some(true),
+            line_out: t.line_out(),
         }
     }
 
@@ -258,7 +263,7 @@ impl App {
         match action {
             Action::ClearMarks => self.shared.lock().unwrap().unmark_all(),
             Action::AddCast => self.shared.lock().unwrap().casts += 1,
-            Action::ResetCasts => self.shared.lock().unwrap().casts = 0,
+            Action::ResetCasts => self.shared.lock().unwrap().reset_casts(),
             other => self.config.view.apply(other),
         }
     }
@@ -339,9 +344,19 @@ impl App {
                 counts.push(lay_out(label, color));
             }
         }
-        let goal = view
+        let mut goal = view
             .show_total
             .then(|| lay_out(format!("TOTAL: {total}/{}", view.total_goal), colors.total_text));
+        // With every fish caught the counts have nothing left to say: the time the line was out
+        // takes their place.
+        if MEMORY && total >= view.total_goal {
+            counts =
+                vec![lay_out(format!("LINE OUT: {}", clock(snap.line_out)), colors.casts_text)];
+            goal = None;
+            if snap.line_is_out {
+                ui.ctx().request_repaint_after(Duration::from_millis(200));
+            }
+        }
 
         // The dot is as tall as the capitals beside it.
         let caps = caps(ui.painter(), &font);
@@ -568,105 +583,147 @@ impl App {
     }
 
     fn settings(&mut self, ui: &mut Ui) {
+        self.take_captured(ui);
+        let section = |ui: &mut Ui, title: &str, app: &mut Self, body: fn(&mut Self, &mut Ui)| {
+            egui::CollapsingHeader::new(RichText::new(title).strong())
+                // Tests draw every section, to find two widgets with one id.
+                .open(cfg!(test).then_some(true))
+                .show(ui, |ui| body(app, ui));
+        };
+        section(ui, "Counters", self, Self::counter_settings);
+        section(ui, "Hotkeys", self, Self::hotkey_settings);
+        section(ui, "Groups", self, Self::group_settings);
+        section(ui, "Display", self, Self::display_settings);
+        section(ui, "Text", self, Self::text_settings);
+        section(ui, "Color", self, Self::color_settings);
+        section(ui, "Misc", self, Self::misc_settings);
+        section(ui, "About", self, Self::about);
+    }
+
+    fn counter_settings(&mut self, ui: &mut Ui) {
+        let view = &mut self.config.view;
+        // These are about the room Hornet is in, which only the game can say.
+        if MEMORY {
+            ui.checkbox(&mut view.show_available, "AVAILABLE").on_hover_text(
+                "Fish this room can give that you still need, on the lure you have on",
+            );
+            ui.checkbox(&mut view.show_caught, "CAUGHT")
+                .on_hover_text("Fish this room can give that you already have");
+        }
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut view.show_total, "TOTAL, out of")
+                .on_hover_text("Everything caught so far. With all of them caught, the counts give way to the time the line was out");
+            ui.add(egui::DragValue::new(&mut view.total_goal).range(1..=999));
+        });
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut view.show_casts, "CASTS")
+                .on_hover_text("Times the line has been thrown");
+            if ui.button("Reset").on_hover_text("Also the time the line has been out").clicked() {
+                self.shared.lock().unwrap().reset_casts();
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut view.rare_fish, "RARE").on_hover_text(
+                "Shift+click a fish to mark it as rare. Marked fish get a border, and RARE \
+                 counts how many of them are caught",
+            );
+            if ui.add_enabled(!view.rare.is_empty(), egui::Button::new("Unmark all")).clicked() {
+                view.rare.clear();
+            }
+        });
+        ui.checkbox(&mut view.show_dupes, "Dupe counter")
+            .on_hover_text("x2 on a fish caught more than once");
+    }
+
+    fn hotkey_settings(&mut self, ui: &mut Ui) {
+        egui::Grid::new("hotkeys").num_columns(3).show(ui, |ui| {
+            for (label, action) in [
+                ("Next group", Action::NextGroup),
+                ("Previous group", Action::PrevGroup),
+                ("Clear click-marks", Action::ClearMarks),
+                ("Add one to the cast counter", Action::AddCast),
+                ("Reset the cast counter", Action::ResetCasts),
+            ] {
+                ui.label(label);
+                self.hotkey_button(ui, action);
+                ui.end_row();
+            }
+        });
+        for problem in &self.bindings.problems {
+            ui.colored_label(Color32::LIGHT_RED, problem);
+        }
+    }
+
+    fn group_settings(&mut self, ui: &mut Ui) {
+        let view = &mut self.config.view;
+        ui.horizontal(|ui| {
+            for (label, ticked) in [("Tick all", true), ("Untick all", false)] {
+                if ui.button(label).clicked() {
+                    view.select_all(ticked);
+                }
+            }
+        });
+        for (group, info) in GROUPS.iter().enumerate() {
+            let mut ticked = view.is_selected(group);
+            let tick = ui.checkbox(&mut ticked, info.name).on_hover_text(info.scenes.join(", "));
+            if tick.changed() {
+                if ticked {
+                    view.selected.insert(info.id.to_owned());
+                } else {
+                    view.selected.remove(info.id);
+                }
+            }
+        }
+    }
+
+    fn display_settings(&mut self, ui: &mut Ui) {
         let view = &mut self.config.view;
         ui.horizontal(|ui| {
             ui.label("Show");
             for (mode, label, hint) in [
                 (Mode::All, "All", "Every ticked group"),
-                (Mode::Single, "Single", "One group; the next/previous group hotkeys change it. Entering a room with pools \
-                     while the Linecaster is equipped shows all of that room's"),
+                (
+                    Mode::Single,
+                    "Single",
+                    "One group; the next/previous group hotkeys change it. Entering a room with \
+                     pools while the Linecaster is equipped shows all of that room's",
+                ),
             ] {
                 ui.selectable_value(&mut view.mode, mode, label).on_hover_text(hint);
             }
         });
         if MEMORY {
             ui.add_enabled_ui(view.mode == Mode::All, |ui| {
-                ui.checkbox(&mut view.only_room, "Show only the current room (its ticked groups, while the fishing rod is equipped)");
+                ui.checkbox(&mut view.only_room, "Show only the current room")
+                    .on_hover_text("Its ticked groups, while the Linecaster is equipped");
             });
-            ui.checkbox(
-                &mut view.hide_without_rod,
-                "Hide all fish while the Linecaster is not equipped",
-            );
-        } else {
-            ui.horizontal(|ui| {
-                ui.label("Click a fish for each catch (adds a cast); right-click to clear it.");
-                if ui.button("Clear all").clicked() {
-                    self.shared.lock().unwrap().unmark_all();
-                }
-            });
+            ui.checkbox(&mut view.hide_without_rod, "Hide program while Linecaster is unequipped")
+                .on_hover_text(
+                    "The fish, the counts and the dot; right-click the window for Settings",
+                );
         }
         ui.checkbox(&mut view.hide_caught, "Hide fish once caught");
-        ui.checkbox(&mut view.show_headers, "Group headings (each group on its own rows)");
-        ui.checkbox(
-            &mut view.show_status,
-            "Status bar (right-click the window for settings when hidden)",
+        ui.checkbox(&mut view.show_headers, "Group headings")
+            .on_hover_text("Each group on its own rows, under its name");
+        ui.checkbox(&mut view.show_status, "Status bar").on_hover_text(
+            "The dot and the counts along the top. With it hidden, right-click the window for \
+             Settings",
         );
-        ui.add_enabled_ui(view.show_status, |ui| {
-            // These are about the room Hornet is in, which only the game can say.
-            if MEMORY {
-                ui.checkbox(&mut view.show_available, "AVAILABLE (this room, still needed)");
-                ui.checkbox(&mut view.show_caught, "CAUGHT (this room, already caught)");
-            }
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut view.show_total, "TOTAL (everything caught), out of");
-                ui.add(egui::DragValue::new(&mut view.total_goal).range(1..=999));
-            });
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut view.show_casts, "CASTS (times the line has been thrown)");
-                if ui.button("Reset").clicked() {
-                    self.shared.lock().unwrap().casts = 0;
-                }
-            });
-        });
-        ui.checkbox(&mut view.show_dupes, "Dupe counter (x2 on a fish caught more than once)");
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut view.rare_fish, "Rare fish: Shift+click a fish to mark it")
-                .on_hover_text("Marked fish get a border; RARE is how many of them are caught");
-            if ui.add_enabled(!view.rare.is_empty(), egui::Button::new("Unmark all")).clicked() {
-                view.rare.clear();
-            }
-        });
-        ui.checkbox(&mut view.always_on_top, "Always on top");
-
-        ui.separator();
-        ui.label(RichText::new("Grid").strong());
         ui.add(egui::Slider::new(&mut view.cell_size, 24.0..=128.0).text("Cell size"));
-        ui.add(
-            egui::Slider::new(&mut view.columns, 0..=FISH_COUNT).text("Per row (0 = fit window)"),
-        );
+        ui.add(egui::Slider::new(&mut view.columns, 0..=FISH_COUNT).text("Per row"))
+            .on_hover_text("0 fits as many as the window is wide");
         ui.add(egui::Slider::new(&mut view.gap, 0.0..=8.0).text("Gap"));
-        egui::Grid::new("colors").num_columns(2).show(ui, |ui| {
-            for (label, color) in [
-                ("Window background", &mut view.colors.background),
-                ("Not caught", &mut view.colors.needed),
-                ("Caught", &mut view.colors.caught),
-                ("Can be caught in this room", &mut view.colors.here),
-                ("AVAILABLE text", &mut view.colors.available_text),
-                ("CAUGHT text", &mut view.colors.caught_text),
-                ("TOTAL text", &mut view.colors.total_text),
-                ("CASTS text", &mut view.colors.casts_text),
-                ("Rare fish border and RARE text", &mut view.colors.rare),
-                ("Group heading text", &mut view.colors.heading_text),
-                ("Text outline", &mut view.colors.outline),
-            ] {
-                ui.label(label);
-                ui.color_edit_button_srgb(&mut color.0);
-                ui.end_row();
-            }
-        });
         ui.add(
             egui::Slider::new(&mut view.transparency, 0..=100)
                 .suffix("%")
                 .text("Background transparency"),
         );
-        ui.checkbox(
-            &mut view.area_theme,
-            "Area theme (fish not caught have the colour of their area)",
-        );
+        ui.checkbox(&mut view.area_theme, "Area theme")
+            .on_hover_text("Fish not caught have the colour of their area");
+    }
 
-        ui.separator();
-        ui.label(RichText::new("Text").strong());
-        let text = &mut view.text;
+    fn text_settings(&mut self, ui: &mut Ui) {
+        let text = &mut self.config.view.text;
         ui.horizontal(|ui| {
             ui.label("Font");
             let shown = if text.font.is_empty() { "Built-in" } else { text.font.as_str() };
@@ -690,70 +747,60 @@ impl App {
             ui.colored_label(Color32::LIGHT_RED, problem);
         }
         for (size, label) in [
-            (&mut text.counter_size, "Font size: counts"),
-            (&mut text.heading_size, "Font size: group headings"),
-            (&mut text.dupes_size, "Font size: dupe counter"),
+            (&mut text.counter_size, "Counts"),
+            (&mut text.heading_size, "Group headings"),
+            (&mut text.dupes_size, "Dupe counter"),
         ] {
             ui.add(egui::Slider::new(size, 6.0..=72.0).text(label));
         }
         ui.add(
-            egui::Slider::new(&mut text.outline, 0.0..=MAX_OUTLINE)
-                .step_by(0.5)
-                .text("Text outline (0 = none)"),
-        );
+            egui::Slider::new(&mut text.outline, 0.0..=MAX_OUTLINE).step_by(0.5).text("Outline"),
+        )
+        .on_hover_text("Around text drawn on the background; 0 for none");
+    }
 
-        ui.separator();
-        ui.label(RichText::new("Global hotkeys").strong());
-        self.take_captured(ui);
-        egui::Grid::new("hotkeys").num_columns(3).show(ui, |ui| {
-            for (label, action) in [
-                ("Next group", Action::NextGroup),
-                ("Previous group", Action::PrevGroup),
-                ("Clear click-marks", Action::ClearMarks),
-                ("Add one to the cast counter", Action::AddCast),
-                ("Reset the cast counter", Action::ResetCasts),
+    fn color_settings(&mut self, ui: &mut Ui) {
+        let colors = &mut self.config.view.colors;
+        egui::Grid::new("colors").num_columns(2).show(ui, |ui| {
+            for (label, color) in [
+                ("Window background", &mut colors.background),
+                ("Not caught", &mut colors.needed),
+                ("Caught", &mut colors.caught),
+                ("Can be caught in this room", &mut colors.here),
+                ("AVAILABLE text", &mut colors.available_text),
+                ("CAUGHT text", &mut colors.caught_text),
+                ("TOTAL text", &mut colors.total_text),
+                ("CASTS text", &mut colors.casts_text),
+                ("Rare fish border and RARE text", &mut colors.rare),
+                ("Group heading text", &mut colors.heading_text),
+                ("Text outline", &mut colors.outline),
             ] {
                 ui.label(label);
-                self.hotkey_button(ui, action);
+                ui.color_edit_button_srgb(&mut color.0);
                 ui.end_row();
             }
         });
-        for problem in &self.bindings.problems {
-            ui.colored_label(Color32::LIGHT_RED, problem);
-        }
+    }
 
-        ui.separator();
-        ui.label(RichText::new("Groups").strong());
-        ui.label("Toggle available groups. Hover a group to see its room codes.");
-        let view = &mut self.config.view;
-        ui.horizontal(|ui| {
-            for (label, ticked) in [("Tick all", true), ("Untick all", false)] {
-                if ui.button(label).clicked() {
-                    view.select_all(ticked);
-                }
-            }
-        });
-        for (group, info) in GROUPS.iter().enumerate() {
-            let mut ticked = view.is_selected(group);
-            let tick = ui.checkbox(&mut ticked, info.name).on_hover_text(info.scenes.join(", "));
-            if tick.changed() {
-                if ticked {
-                    view.selected.insert(info.id.to_owned());
-                } else {
-                    view.selected.remove(info.id);
-                }
+    fn misc_settings(&mut self, ui: &mut Ui) {
+        ui.checkbox(&mut self.config.view.always_on_top, "Always on top");
+        if !MEMORY {
+            let clear = ui.button("Clear all click-marks").on_hover_text(
+                "Click a fish for each catch, which adds a cast; right-click it to clear it",
+            );
+            if clear.clicked() {
+                self.shared.lock().unwrap().unmark_all();
             }
         }
+    }
 
-        ui.separator();
-        ui.collapsing("About", |ui| {
-            ui.label(format!("FishSplit {VERSION}{BUILD}"));
-            for (what, path) in [("Settings", config::path()), ("Log", logfile::path())] {
-                if let Some(path) = path {
-                    ui.label(format!("{what}: {}", path.display()));
-                }
+    fn about(&mut self, ui: &mut Ui) {
+        ui.label(format!("FishSplit {VERSION}{BUILD}"));
+        for (what, path) in [("Settings", config::path()), ("Log", logfile::path())] {
+            if let Some(path) = path {
+                ui.label(format!("{what}: {}", path.display()));
             }
-        });
+        }
     }
 }
 
@@ -842,7 +889,10 @@ impl eframe::App for App {
         let view = &self.config.view;
         let fill = view.see_through(view.colors.background);
         let mut strip_size = Vec2::ZERO;
-        if self.config.view.show_status {
+        // Nothing but the background, at the size the window had, so that it does not jump
+        // about as the rod goes on and off.
+        let hidden = snap.rod_off && self.config.view.hide_without_rod;
+        if self.config.view.show_status && !hidden {
             let strip = egui::Frame::new()
                 .fill(fill)
                 .inner_margin(egui::Margin::symmetric(STRIP_MARGIN, 2));
@@ -877,7 +927,9 @@ impl eframe::App for App {
             self.settings_open = true;
         }
         let grid = central.inner;
-        self.fit.update(&ctx, strip_size, Vec2::new(grid.inner, grid.content_size.y));
+        if !hidden {
+            self.fit.update(&ctx, strip_size, Vec2::new(grid.inner, grid.content_size.y));
+        }
 
         // Its own window: the tally's is only as big as its cells.
         if self.settings_open {
@@ -1087,6 +1139,13 @@ fn caps(painter: &egui::Painter, font: &FontId) -> egui::Rangef {
     let galley = painter.layout_no_wrap("H".to_owned(), font.clone(), Color32::WHITE);
     let ink = galley.mesh_bounds;
     if ink.is_finite() && ink.is_positive() { ink.y_range() } else { galley.rect.y_range() }
+}
+
+/// "4:07", or "1:04:07" from an hour up.
+fn clock(time: Duration) -> String {
+    let secs = time.as_secs();
+    let (h, m, s) = (secs / 3600, secs / 60 % 60, secs % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
 /// A line around text, `width` thick; 0 for none.
@@ -1345,6 +1404,34 @@ mod tests {
     fn the_strip_manages_without_counts() {
         let fit = StripFit::new(20.0, 14.0, 8.0, &[], None);
         assert_eq!(fit, StripFit { goal: false, lines: vec![0], min_width: 14.0 });
+    }
+
+    #[test]
+    fn the_time_reads_as_a_clock() {
+        let clock = |secs| clock(Duration::from_secs(secs));
+        assert_eq!(clock(0), "0:00");
+        assert_eq!(clock(247), "4:07");
+        assert_eq!(clock(3847), "1:04:07");
+    }
+
+    #[cfg(feature = "memory")]
+    #[test]
+    fn with_every_fish_caught_the_counts_give_way_to_the_lines_time() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let mut snap = app.snapshot();
+        let mut counts = [1; FISH_COUNT];
+        counts[0] = 0;
+        snap.caught = Some(counts);
+        snap.line_out = Duration::from_secs(247);
+        let mut strip = |snap: &Snapshot| {
+            draw(&ctx, |ui| {
+                app.status_bar(ui, snap);
+            })
+        };
+        assert!(strip(&snap).contains(&"TOTAL: 59/60".to_owned()));
+        snap.caught = Some([1; FISH_COUNT]);
+        assert_eq!(strip(&snap), ["LINE OUT: 4:07"]);
     }
 
     #[test]

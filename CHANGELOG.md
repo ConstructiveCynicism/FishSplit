@@ -1,4 +1,7 @@
 ### unreleased
+- the time the line has been out is tracked: once every fish is caught, `LINE OUT: 12:34` takes the place of the counts (it starts over with the cast counter)
+- Settings is in sections that open and close (Counters, Hotkeys, Groups, Display, Text, Color, Misc, About); explanations moved from the labels to hover text
+- `Hide program while Linecaster is unequipped` (was `Hide all fish...`) now hides the counts and the status dot too; the window keeps its size
 - renamed to FishSplit: the program, its window, and its settings folder and log file (settings from before the rename are not carried over)
 - rare fish (off by default): with it on in Settings, Shift+click a fish to mark it as rare; marked fish get a border and a RARE count of how many of them are caught
 - a fish that will not bite on the lure you have on is no longer counted in AVAILABLE or highlighted: the Lifeblood fish need the Lifeblood lure, lava pools need the lava lure, and the lava lure catches nothing in water

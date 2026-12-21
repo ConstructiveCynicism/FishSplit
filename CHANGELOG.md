@@ -1,4 +1,5 @@
 ### unreleased
+- Linux: the download starts on older systems too (Ubuntu 22.04 and later); checked against the game on Ubuntu 24.04
 - the dot is red, not green, in a save whose catches cannot be read (after a game update, say), and the log says so
 - a crash is written to the log; nothing pops up over the game
 - if the part that reads the game stops, the tally stays on screen and the reader is started again by itself

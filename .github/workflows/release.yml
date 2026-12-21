@@ -90,7 +90,8 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, platform: windows-x64 }
-          - { os: ubuntu-latest, platform: linux-x64 }
+          # The oldest image: a build needs the builder's glibc or newer (see ci.yml).
+          - { os: ubuntu-22.04, platform: linux-x64 }
           - { os: macos-latest, platform: macos-universal }
 
     permissions:

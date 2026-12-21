@@ -69,11 +69,13 @@ jobs:
         # macOS minutes bill at ten times the rate on a private repository, so while this one
         # is private the macOS build runs only when started by hand (workflow_dispatch) and in
         # release.yml. Once the repository is public every run builds all three.
+        # Linux is built on the oldest image, not ubuntu-latest: a build needs the builder's
+        # glibc or newer, and one made on the newest image did not start on Ubuntu 24.04.
         include: >-
           ${{ fromJSON(
           (github.event.repository.private && github.event_name != 'workflow_dispatch')
-          && '[{"os":"windows-latest","platform":"windows-x64"},{"os":"ubuntu-latest","platform":"linux-x64"}]'
-          || '[{"os":"windows-latest","platform":"windows-x64"},{"os":"ubuntu-latest","platform":"linux-x64"},{"os":"macos-latest","platform":"macos-universal"}]'
+          && '[{"os":"windows-latest","platform":"windows-x64"},{"os":"ubuntu-22.04","platform":"linux-x64"}]'
+          || '[{"os":"windows-latest","platform":"windows-x64"},{"os":"ubuntu-22.04","platform":"linux-x64"},{"os":"macos-latest","platform":"macos-universal"}]'
           ) }}
 
     permissions:

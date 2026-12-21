@@ -136,8 +136,10 @@ mod tests {
         assert_eq!(actions, [Action::NextGroup, Action::AddCast]);
     }
 
-    /// A file that does not parse is set aside and every setting lost, so one written before
-    /// the modes and hotkeys were cut down has to load.
+    /// A file that does not parse is set aside and every setting lost, so files from older
+    /// builds must keep parsing. Those had more view modes ("selected", "room"), a
+    /// `toggle_all` hotkey and a hotkey per group: the modes are aliases of `Mode::All` and the
+    /// keys that no longer exist are ignored.
     #[test]
     fn settings_from_older_builds_still_load() {
         for mode in ["selected", "room"] {

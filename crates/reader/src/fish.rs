@@ -25,7 +25,9 @@ use fish_data::FISH_COUNT;
 
 use crate::game::Game;
 
-/// Flip to true in the same change that makes [`Catches::read`] return real data.
+/// Whether this build knows where the game keeps catches. While false the reader reports
+/// `STATUS_UNMAPPED` instead of `STATUS_ATTACHED`; it is only false in a build whose paths in
+/// this file have not been checked against the game.
 pub const MAPPED: bool = true;
 
 /// Every kind of item the game has is a few hundred; a dictionary claiming more is a bad read.

@@ -16,8 +16,9 @@ const fn area(id: &'static str, color: [u8; 3]) -> Area {
     Area { id, color: Rgb(color) }
 }
 
-/// The areas and what colour each is are the owner's choice. A group goes to the first that fits,
-/// so Blue Island comes before the rest of the bay.
+/// The areas and their colours are picked by hand and are deliberately not settings. A group
+/// belongs to the first area whose id its own id starts with, so order matters: Blue Island
+/// ("bay-blue-island") has to come before the rest of the bay ("bay").
 static AREAS: [Area; 14] = [
     area("lava", [0x7a, 0x34, 0x20]),
     area("citadel", [0x85, 0x70, 0x33]),

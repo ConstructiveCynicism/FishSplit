@@ -11,6 +11,9 @@ use fish_data::{
     },
 };
 
+/// The last value sent for each variable. The outer `Option` is `None` until the variable has
+/// been sent at all, so the first value always goes out; an inner `None` is a value in its own
+/// right ("cannot be read", sent as `""`).
 pub struct Report {
     status: Option<&'static str>,
     save: Option<Option<Save>>,

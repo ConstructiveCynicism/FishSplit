@@ -38,8 +38,8 @@ async fn main() {
     asr::timer::set_variable(fish_data::protocol::KEY_HELLO, &hello());
 
     let mut report = Report::new();
-    // Outside a save - on the menu, or with the game closed - the scene, the rod and the catches are left
-    // as last reported, so the tally stands until a save is entered.
+    // Outside a save - on the menu, or with the game closed - the scene, the rod and the catches
+    // are left as last reported, so the tally stands until a save is entered.
     loop {
         report.status(STATUS_WAITING);
         report.save(None);
@@ -96,7 +96,9 @@ fn report_play(
     if game.in_save() != Some(true) {
         return;
     }
-    // Before the scene, whose pools it decides about.
+    // The rod goes out before the scene: the app shows a scene's pools only with the rod
+    // equipped, and may repaint between the two variables. In the other order it could pair
+    // the new scene with the rod as it was.
     *rod_failed = if equipped.is_some() { 0 } else { rod_failed.saturating_add(1) };
     if equipped.is_some() || *rod_failed == ROD_GIVES_UP {
         report.rod(equipped);

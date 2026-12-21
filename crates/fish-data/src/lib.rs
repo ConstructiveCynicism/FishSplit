@@ -113,8 +113,9 @@ pub fn catchable(fish: usize, scene: &str, lure: Option<Lure>) -> bool {
     let Some(lure) = lure else { return FISH[fish].in_scene(scene) };
     let mut pools =
         GROUPS.iter().filter(|g| g.in_scene(scene) && g.fish.contains(&fish)).peekable();
-    // The two lists come from different sheets: a fish the room has, in a pool none knows of,
-    // is not hidden for that.
+    // `Fish::scenes` and `Group::scenes` come from different sheets and can disagree. A fish
+    // listed for this room that no group of the room has leaves no pool to judge the lure by,
+    // and then counts as catchable rather than being hidden.
     FISH[fish].in_scene(scene) && (pools.peek().is_none() || pools.any(|g| g.gives(fish, lure)))
 }
 

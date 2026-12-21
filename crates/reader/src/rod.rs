@@ -21,6 +21,10 @@ const MAX_SLOTS: usize = 32;
 const MAX_NAME: usize = 64;
 
 /// `ToolCrestsData.Data`: IsUnlocked, Slots (a `List<SlotData>`), DisplayNewIndicator.
+///
+/// Both structs are read as 8-byte fields because each holds a reference, which aligns the
+/// struct to 8 bytes: a bool takes the first byte of its field and the rest is padding. Only the
+/// references are used here, so the padding is never looked at.
 type Crest = [u64; 3];
 /// `ToolCrestsData.SlotData`: EquippedTool (a string), IsUnlocked.
 type Slot = [u64; 2];

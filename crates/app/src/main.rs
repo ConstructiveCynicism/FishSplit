@@ -72,7 +72,8 @@ fn main() -> ExitCode {
     let source = Source::Hand;
     let mut settings_open = false;
     let mut args = std::env::args().skip(1);
-    // --reader takes the next argument too, where there is one.
+    // A `while let`, not a `for`: --reader takes its file from the same iterator. A build
+    // without memory reading has no --reader, and clippy would then ask for the `for`.
     #[cfg_attr(not(feature = "memory"), allow(clippy::while_let_on_iterator))]
     while let Some(arg) = args.next() {
         match arg.as_str() {

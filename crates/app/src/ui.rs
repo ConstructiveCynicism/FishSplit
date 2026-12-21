@@ -306,10 +306,11 @@ impl App {
         self.saved = self.config.clone();
     }
 
-    /// The strip along the top: a dot (green = in a save, blue = without the rod equipped,
-    /// yellow = at the menu, red = no game) and the
-    /// counts. No status wording - what is going on is in the log file. Returns whether the dot
-    /// was clicked, which opens Settings, and the least width the strip can do with.
+    /// The strip along the top: a dot (green = in a save, blue = in a save without the rod
+    /// equipped, yellow = at the menu, red = no game or no reader, grey = a build without memory
+    /// reading) and the counts. No status wording - what is going on is in the log file.
+    /// Returns whether the dot was clicked, which opens Settings, and the least width the strip
+    /// can do with.
     fn status_bar(&mut self, ui: &mut Ui, snap: &Snapshot) -> (bool, f32) {
         let (view, colors) = (&self.config.view, &self.config.view.colors);
         // AVAILABLE and CAUGHT are about the room Hornet is in: of the fish its pools can give,
@@ -519,7 +520,8 @@ impl App {
         let outline = view.text.outline;
         let pitch = cell + gap;
         let columns = match view.columns {
-            // The hair's breadth is for a window already fitted to a whole number of cells.
+            // The 0.01 is for a window already fitted to a whole number of cells: rounding in
+            // its width must not cost it the last column.
             0 => (((ui.available_width() + gap + 0.01) / pitch).floor() as usize).max(1),
             n => n,
         };
@@ -921,8 +923,8 @@ impl eframe::App for App {
             ui.painter().set(background, egui::Shape::Vec(around.collect()));
             grid
         });
-        // Read from the window's input, not a response: the cells take every click over the
-        // grid, so a context menu on the panel behind them never opened.
+        // Read from the window's input, not from a widget's response: the grid's widget takes
+        // every click over the cells, so one on the panel behind them would never see it.
         if ui.input(|i| i.pointer.secondary_clicked()) && !self.cleared_fish {
             self.settings_open = true;
         }
@@ -1001,7 +1003,8 @@ struct StripFit {
 }
 
 impl StripFit {
-    /// Widths of the dot, of the gap between items, of each count, and of the last count (TOTAL) with its goal.
+    /// `available` is the strip's width. The rest are widths too: of the dot, of the gap between
+    /// items, of each count, and (`goal`) of the last count, TOTAL, when written with its "/60".
     fn new(available: f32, dot: f32, gap: f32, counts: &[f32], goal: Option<f32>) -> Self {
         // A window sized for this very text can come out a fraction narrower.
         let fits = |width: f32| width <= available + 0.5;
@@ -1087,7 +1090,8 @@ fn apply_window_level(ctx: &egui::Context, on_top: bool) {
     ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
 }
 
-/// What is in one fish's cell, over the state colour `fill`: its picture, or its name when there is no picture.
+/// What is in one fish's cell, over the state colour `fill`: its picture, or its name when
+/// there is no picture.
 fn paint_cell(
     ui: &Ui,
     rect: Rect,

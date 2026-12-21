@@ -1,60 +1,24 @@
-### unreleased
-- Linux: the download starts on older systems too (Ubuntu 22.04 and later); checked against the game on Ubuntu 24.04
-- the dot is red, not green, in a save whose catches cannot be read (after a game update, say), and the log says so
-- a crash is written to the log; nothing pops up over the game
-- if the part that reads the game stops, the tally stays on screen and the reader is started again by itself
-- a single failed read no longer blanks the grid for a moment or makes handed-in fish flicker at the board
-- settings edited by hand to values outside what Settings allows are brought back into range, instead of freezing or crashing the tracker
-- when a game update leaves the tracker unable to tell whether a save is being played, the log names what it could not read
-- the dupe counter's setting is `DUPES`, with the number of extra catches so far beside it
-- `TIME` (off by default): the time spent with the line out, either `Always` as a count of its own or at the `End of Run`, in place of the counts once every fish is caught; Settings shows it beside the switch, and it starts over with the cast counter
-- Settings is in sections that open and close (Counters, Hotkeys, Groups, Display, Text, Color, About); explanations moved from the labels to hover text
-- `Hide program while Linecaster is unequipped` (was `Hide all fish...`) now hides the counts and the status dot too; the window keeps its size
-- renamed to FishSplit: the program, its window, and its settings folder and log file (settings from before the rename are not carried over)
-- rare fish (off by default): with it on in Settings, Shift+click a fish to mark it as rare; marked fish get a border and a RARE count of how many of them are caught
-- a fish that will not bite on the lure you have on is no longer counted in AVAILABLE or highlighted: the Lifeblood fish need the Lifeblood lure, lava pools need the lava lure, and the lava lure catches nothing in water
-- hotkeys work while other modifier keys are held (a hotkey on `F5` fires with Shift down for the game), and no longer go dead after Windows loses track of a modifier, as after Win+L; what is bound and each press is written to the log
-- the counts and group headings sit in the middle of their line whatever the font, and the status dot and the space between the counts grow and shrink with their font size
-- all fish are hidden while you are in a save without the Linecaster equipped (can be turned off in Settings); quitting to the menu leaves what was showing
-- Single view switches to the room's pools, all of them if it has several, when you enter a room with a different pool while the Linecaster is equipped
-- the dot is blue while you are in a save without the Linecaster equipped
-- the fish of the room you are in (the current-room view, the highlighted cells, AVAILABLE and CAUGHT) show only while the Linecaster is equipped; quitting to the menu leaves them up
-- removed the room name from the top strip
-- Windows: the exe is fully standalone; it no longer needs the Visual C++ runtime to be installed
-- the tracker's icon is the Linecaster
-- hotkeys are set by clicking a button and pressing the key or combination, instead of typing the key's name
-- new hotkey: add one to the cast counter by hand
-- removed the All / Single and hide caught hotkeys
-- the tracker can be built without memory reading, for when that is not allowed: click a fish for each catch, which also adds a cast, and right-click to clear it and take its casts back
-- Background transparency slider: fades out the window background and the cells behind fish you have not caught, so whatever is behind the window shows through; at 100% they are gone
-- area theme setting: the cell of a fish you have not caught takes a muted colour from its area (lava, moss, the bay...)
-- text has an outline, so a colour key in OBS no longer leaves the background colour around the letters; its thickness and colour are settings
-- Windows 11: the window has square corners, so the fish in the corners are no longer cut off
-- the dot turns yellow when the game is open but you are not in a save file
-- quitting to the menu (or the game closing) leaves the tally as it was; resuming the same save carries on, while loading a different save slot or starting a new file resets everything, including CASTS
-- the top strip never overlaps itself: when it is short of room it drops the "/60", then puts the counts on more lines, and the window only gets wider than the grid if a single count does not fit
-- "Show only the current room" setting: shows just the ticked groups of the room you are in, and follows you from room to room
-- group headings no longer cover the window in red error text
-- Settings: Show is now All (every ticked group) or Single (one group at a time), with buttons to tick or untick every group
-- AVAILABLE, CAUGHT, TOTAL and CASTS can each be turned on or off
-- the number TOTAL counts up to can be changed from 60
-- the dupe counter (x2 on a fish caught more than once) can be resized or turned off
-- Windows: uses much less memory (about 60 MB in Task Manager)
-- optional CASTS counter in the top strip: goes up by one each time you throw the line; turn it on in Settings, and reset it there or with a hotkey
-- Windows: the window opens at once; it could take ten seconds or more to appear
-- right-clicking anywhere in the window opens Settings (it did nothing over the fish), and so does clicking the status dot
-- catches are read from the game: a fish counts as caught while you carry one or once it has been handed in at the catch board, the same rule the game uses; checked against Silksong 1.1.33404 on Windows
-- every fish has its picture, the game's own drawing from the catch board
-- the log file names each fish as it is caught, and lists what the save has whenever one is loaded
-- first framework: a grid of the journal's 60 fish, one square cell each, coloured by state (not caught / caught / catchable in this room)
-- follows the room you are in: fish you still need that the room can give are highlighted, with AVAILABLE (this room, still needed), CAUGHT (this room, already caught) and TOTAL (everything caught, out of 60) counts
-- optionally hide fish once caught
-- groups are the game's 76 pool groups, as datamined by the HKSR community
-- cell size, cells per row, gap and every colour (cells, window background, counter and heading text) are settings
-- the tally's text can use any font installed on your system, with its own sizes for the counts, the headings and the dupe counter
-- the window sizes itself to the cells: no empty space beside or below the grid, and dragging it wider or narrower snaps to a whole number of cells
-- Settings opens in its own window
-- a dot in the top left: green when the game is connected, red when it is not; there is no other status text
-- what the tool is doing is written to a log file beside the settings (the previous run's is kept as `.old.log`)
-- global hotkeys (work while the game has focus) for next/previous group
-- attaches to Silksong on Windows, Linux and macOS
+#v0.2.0
+
+The full version of **FishSplit** is now here!
+
+## Features
+- Access the settings by right clicking on the top status bar
+- All fish groups, and their respective room codes are saved in program. The program will automatically highlight available fish, or you can change the program to only show catchable fish
+- Casts, cast time, dupes, catches, are all tracked automatically through memory reading. Linux and Windows tested, Mac untested.
+- Fully customizable UI (some tips below)
+
+## Tips
+`Display ->  Show Groups -> Single` - This will show only the current rooms fish
+`Counters -> Rare` - Shift click will mark certain fish, useful for tracking specific catches.
+`Group` - You can turn off any groups not visited in the run, hovering a group displays the room codes of each group 
+`Display -> Hide Program While Linecaster is Unequipped` - Hides all UI without fishing rod
+`Display -> Background Transparency` - you can set the background to be semi transparent, which helps with displaying it on stream clearly
+
+### Status Dot
+Green = linecaster equipped, memory connected
+Blue = linecaster unequipped, memory connected
+Yellow = not in a save, memory connected
+Red = memory disconnected
+
+If you have any questions or concerns please message me on Discord.

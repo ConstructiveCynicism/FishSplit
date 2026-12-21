@@ -33,6 +33,9 @@ pub enum Action {
     ResetCasts,
 }
 
+/// The thickest outline: the strip's margin, or the window's edge would cut it.
+pub const MAX_OUTLINE: f32 = 4.0;
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct ViewConfig {
@@ -193,6 +196,25 @@ impl Default for ViewConfig {
 }
 
 impl ViewConfig {
+    /// Brings every number into the range its slider in Settings has. A file edited by hand
+    /// can say anything: an outline of a million never finishes drawing, and a cell of ten
+    /// thousand asks for more picture than there is memory.
+    pub fn clamp(&mut self) {
+        let default = Self::default();
+        let within = |value: &mut f32, least: f32, most: f32, default: f32| {
+            *value = if value.is_finite() { value.clamp(least, most) } else { default };
+        };
+        within(&mut self.cell_size, 24.0, 128.0, default.cell_size);
+        within(&mut self.gap, 0.0, 8.0, default.gap);
+        within(&mut self.text.counter_size, 6.0, 72.0, default.text.counter_size);
+        within(&mut self.text.heading_size, 6.0, 72.0, default.text.heading_size);
+        within(&mut self.text.dupes_size, 6.0, 72.0, default.text.dupes_size);
+        within(&mut self.text.outline, 0.0, MAX_OUTLINE, default.text.outline);
+        self.columns = self.columns.min(FISH_COUNT);
+        self.total_goal = self.total_goal.clamp(1, 999);
+        self.transparency = self.transparency.min(100);
+    }
+
     /// Whether a fish is marked as rare, and such marks are in use.
     pub fn is_rare(&self, fish: usize) -> bool {
         self.rare_fish && self.rare.contains(FISH[fish].id)

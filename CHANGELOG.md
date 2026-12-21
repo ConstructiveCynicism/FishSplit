@@ -1,4 +1,10 @@
 ### unreleased
+- the dot is red, not green, in a save whose catches cannot be read (after a game update, say), and the log says so
+- a crash is written to the log; nothing pops up over the game
+- if the part that reads the game stops, the tally stays on screen and the reader is started again by itself
+- a single failed read no longer blanks the grid for a moment or makes handed-in fish flicker at the board
+- settings edited by hand to values outside what Settings allows are brought back into range, instead of freezing or crashing the tracker
+- when a game update leaves the tracker unable to tell whether a save is being played, the log names what it could not read
 - the dupe counter's setting is `DUPES`, with the number of extra catches so far beside it
 - the time the line has been out is tracked: once every fish is caught, `LINE OUT: 12:34` takes the place of the counts (it starts over with the cast counter)
 - Settings is in sections that open and close (Counters, Hotkeys, Groups, Display, Text, Color, About); explanations moved from the labels to hover text

@@ -1,7 +1,7 @@
 //! Where catches come from: the memory reader running in LiveSplit's auto splitting runtime,
 //! or (`--demo`) a loop that makes them up so the window can be worked on without the game.
 
-use std::{fmt, thread, time::Duration};
+use std::{fmt, panic, thread, time::Duration};
 
 use fish_data::{FISH, FISH_COUNT};
 use livesplit_auto_splitting::{Config, LogLevel, Runtime, Timer, TimerState, time};
@@ -51,12 +51,22 @@ impl Timer for Sink {
     }
 }
 
+/// How long a reader that stopped is left before it is started again: this, then twice as long
+/// each time, up to [`RETRY_MOST`].
+const RETRY_FIRST: Duration = Duration::from_secs(5);
+const RETRY_MOST: Duration = Duration::from_secs(60);
+
 /// Runs the reader on its own thread for the life of the process.
 pub fn spawn_reader(wasm: Vec<u8>, shared: Shared, notify: Notify) {
     thread::Builder::new()
         .name("reader".into())
         .spawn(move || {
-            if let Err(why) = run_reader(&wasm, &shared, &notify) {
+            let run = panic::AssertUnwindSafe(|| run_reader(&wasm, &shared, &notify));
+            // Without this a crash here would leave the window up with a tally that never
+            // changes again and a dot that says all is well.
+            let why =
+                panic::catch_unwind(run).unwrap_or_else(|_| Some("the reader crashed".into()));
+            if let Some(why) = why {
                 shared.lock().unwrap().fail(why);
                 notify();
             }
@@ -64,15 +74,39 @@ pub fn spawn_reader(wasm: Vec<u8>, shared: Shared, notify: Notify) {
         .expect("spawning the reader thread");
 }
 
-fn run_reader(wasm: &[u8], shared: &Shared, notify: &Notify) -> Result<(), String> {
-    let runtime = Runtime::new(Config::default()).map_err(|e| format!("runtime: {e}"))?;
-    let compiled = runtime.compile(wasm).map_err(|e| format!("compiling the reader: {e}"))?;
-    let sink = Sink { shared: shared.clone(), notify: notify.clone() };
-    let reader =
-        compiled.instantiate(sink, None, None).map_err(|e| format!("starting the reader: {e}"))?;
+/// Returns only when the reader cannot go on, with the reason if it has not been given yet.
+fn run_reader(wasm: &[u8], shared: &Shared, notify: &Notify) -> Option<String> {
+    let runtime = match Runtime::new(Config::default()) {
+        Ok(runtime) => runtime,
+        Err(e) => return Some(format!("runtime: {e}")),
+    };
+    let compiled = match runtime.compile(wasm) {
+        Ok(compiled) => compiled,
+        Err(e) => return Some(format!("compiling the reader: {e}")),
+    };
+    let mut wait = RETRY_FIRST;
     loop {
-        reader.lock().update().map_err(|e| format!("the reader stopped: {e:?}"))?;
-        thread::sleep(reader.tick_rate());
+        let sink = Sink { shared: shared.clone(), notify: notify.clone() };
+        let reader = match compiled.instantiate(sink, None, None) {
+            Ok(reader) => reader,
+            Err(e) => return Some(format!("starting the reader: {e}")),
+        };
+        let stopped = loop {
+            if let Err(e) = reader.lock().update() {
+                break e;
+            }
+            thread::sleep(reader.tick_rate());
+        };
+        // The tally stands, as it does when the game closes, and a fresh reader reads it anew.
+        let why =
+            format!("the reader stopped: {stopped:?}; starting it again in {} s", wait.as_secs());
+        shared.lock().unwrap().fail(why);
+        notify();
+        thread::sleep(wait);
+        wait = (wait * 2).min(RETRY_MOST);
+        if !shared.lock().unwrap().restart() {
+            return None;
+        }
     }
 }
 

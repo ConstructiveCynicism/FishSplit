@@ -74,8 +74,11 @@ pub fn load() -> (Config, Option<String>) {
         return (Config::default(), Some("no config directory on this system".into()));
     };
     match fs::read_to_string(&path) {
-        Ok(text) => match toml::from_str(&text) {
-            Ok(config) => (config, None),
+        Ok(text) => match toml::from_str::<Config>(&text) {
+            Ok(mut config) => {
+                config.view.clamp();
+                (config, None)
+            }
             Err(e) => {
                 let aside = path.with_extension("toml.bad");
                 let _ = fs::rename(&path, &aside);
@@ -110,6 +113,36 @@ mod tests {
         let config = Config::default();
         let text = toml::to_string_pretty(&config).unwrap();
         assert_eq!(toml::from_str::<Config>(&text).unwrap(), config);
+    }
+
+    #[test]
+    fn numbers_out_of_range_are_brought_into_it() {
+        let mut config: Config = toml::from_str(
+            r#"
+            [view]
+            cell_size = 100000.0
+            columns = 5000
+            gap = -3.0
+            total_goal = 0
+            transparency = 250
+            [view.text]
+            outline = 1000000.0
+            counter_size = nan
+            heading_size = inf
+            "#,
+        )
+        .unwrap();
+        config.view.clamp();
+        let (view, default) = (&config.view, Config::default().view);
+        assert_eq!((view.cell_size, view.columns, view.gap), (128.0, 60, 0.0));
+        assert_eq!((view.total_goal, view.transparency), (1, 100));
+        assert_eq!(view.text.outline, crate::view::MAX_OUTLINE);
+        assert_eq!(view.text.counter_size, default.text.counter_size);
+        assert_eq!(view.text.heading_size, default.text.heading_size);
+        // What was in range is left alone.
+        let mut same = Config::default();
+        same.view.clamp();
+        assert_eq!(same, Config::default());
     }
 
     #[test]

@@ -62,6 +62,8 @@ pub struct Tracker {
     line_time: Duration,
     /// When the line went out, while it is.
     line_since: Option<Instant>,
+    /// The reader is of another build: starting it again would change nothing.
+    mismatched: bool,
 }
 
 pub type Shared = Arc<Mutex<Tracker>>;
@@ -83,6 +85,7 @@ impl Tracker {
             casts: 0,
             line_time: Duration::ZERO,
             line_since: None,
+            mismatched: false,
         }
     }
 
@@ -95,6 +98,8 @@ impl Tracker {
         crate::logfile::write(&line.into());
     }
 
+    /// The reader is gone. What was caught stands, as it does with the game closed: the dot
+    /// says it is no longer live.
     pub fn fail(&mut self, why: impl Into<String>) {
         let why = why.into();
         self.log(why.clone());
@@ -102,9 +107,17 @@ impl Tracker {
         self.scene.clear();
         self.rod = Some(false);
         self.lure = None;
-        self.caught = None;
         self.casting = None;
         self.line(false, Instant::now());
+    }
+
+    /// A new reader is about to be started in place of one that stopped. False when that
+    /// cannot help.
+    pub fn restart(&mut self) -> bool {
+        if !self.mismatched {
+            self.link = Link::Starting;
+        }
+        !self.mismatched
     }
 
     /// The time the line has been out since the cast counter was last at zero. The reader looks
@@ -171,6 +184,7 @@ impl Tracker {
                     "the reader speaks {value:?}, this build expects {:?}",
                     fish_data::protocol::hello()
                 ));
+                self.mismatched = true;
             }
             KEY_HELLO => {}
             KEY_STATUS => {
@@ -267,7 +281,8 @@ impl Tracker {
                     }
                 }
             }
-            (None, None) => {}
+            // Said each time the reader says it: nothing on screen but the dot's colour does.
+            (None, None) => self.log("catches: cannot be read"),
         }
     }
 }
@@ -370,6 +385,25 @@ mod tests {
         assert_eq!(t.lure, Some(Lure::Lava));
         t.fail("gone");
         assert_eq!(t.lure, None);
+    }
+
+    #[test]
+    fn a_reader_that_stops_leaves_the_tally_and_can_be_started_again() {
+        let mut t = left_slot_2();
+        t.fail("stopped");
+        assert!(matches!(t.link, Link::Failed(_)));
+        assert_eq!(t.caught, Some([1; FISH_COUNT]));
+        // Nothing gets through until a new one is started.
+        assert!(!t.set_variable(KEY_SCENE, "Tut_02"));
+        assert!(t.restart());
+        t.set_variable(KEY_HELLO, &hello());
+        t.set_variable(KEY_STATUS, STATUS_ATTACHED);
+        assert_eq!(t.link, Link::Attached);
+
+        // One from another build would only say the same again.
+        t.set_variable(KEY_HELLO, "0:00000000");
+        assert!(!t.restart());
+        assert!(matches!(t.link, Link::Failed(_)));
     }
 
     #[test]

@@ -32,6 +32,9 @@ const TICKS_PER_SECOND: f64 = 20.0;
 /// Failed reads of the rod in a row before it is given up as unreadable: a single one happens
 /// while the game is replacing its data, and must not make the pools flash up.
 const ROD_GIVES_UP: u32 = 40;
+/// Failed reads in a row (ten seconds of them) before the log is told what cannot be read. The
+/// game's start takes a few, with nothing wrong.
+const STUCK: u32 = 200;
 
 async fn main() {
     asr::set_tick_rate(TICKS_PER_SECOND);
@@ -53,18 +56,39 @@ async fn main() {
                 let mut fish = fish::Catches::new();
                 let mut rod = (Rod::new(), 0);
                 let mut playing = false;
+                // After a game update that moved one of these the tracker would sit on
+                // "attaching" for good; the log should at least name which.
+                let mut stuck = 0u32;
+                let mut stuck_on = |what: Option<&str>| match what {
+                    Some(what) => {
+                        stuck = stuck.saturating_add(1);
+                        if stuck == STUCK {
+                            asr::print_message(&alloc::format!(
+                                "cannot read {what}; a game update may have moved it"
+                            ));
+                        }
+                    }
+                    None => stuck = 0,
+                };
                 loop {
                     match game.in_save() {
                         Some(true) => {
-                            if !playing && let Some(save) = game.save() {
-                                playing = true;
-                                report.save(Some(save));
+                            if !playing {
+                                match game.save() {
+                                    Some(save) => {
+                                        playing = true;
+                                        report.save(Some(save));
+                                    }
+                                    None => stuck_on(Some("the save slot or the play time")),
+                                }
                             }
                             if playing {
+                                stuck_on(None);
                                 report_play(&mut report, &game, &mut fish, &mut rod);
                             }
                         }
                         Some(false) => {
+                            stuck_on(None);
                             playing = false;
                             fish.forget();
                             report.save(None);
@@ -72,7 +96,7 @@ async fn main() {
                             report.casting(None);
                         }
                         // The GameManager is missing for a moment; nothing is known to have changed.
-                        None => {}
+                        None => stuck_on(Some("the game's state or the scene's name")),
                     }
                     next_tick().await;
                 }
@@ -108,7 +132,8 @@ fn report_play(
         report.lure(lure);
     }
     report.scene(&scene);
-    report.status(if fish::MAPPED { STATUS_ATTACHED } else { STATUS_UNMAPPED });
+    // Before the status: "attached" without catches is drawn as a fault.
     report.caught(caught.as_ref());
+    report.status(if fish::MAPPED { STATUS_ATTACHED } else { STATUS_UNMAPPED });
     report.casting(game.casting());
 }

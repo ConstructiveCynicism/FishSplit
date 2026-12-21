@@ -158,6 +158,7 @@ mod tests {
         for f in &FISH {
             assert!(!f.scenes.is_empty(), "{} has no scenes", f.id);
             assert!(f.best_chance > 0.0 && f.best_chance <= 1.0, "{} chance", f.id);
+            assert!(!f.best_scenes.is_empty(), "{} has no best scene", f.id);
             for s in f.best_scenes {
                 assert!(f.in_scene(s), "{}: best scene {s} is not in its scenes", f.id);
             }

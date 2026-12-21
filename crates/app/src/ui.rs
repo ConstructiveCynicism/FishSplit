@@ -33,8 +33,8 @@ const MIN_NAME_SIZE: f32 = 4.0;
 const DOT_MARGIN: f32 = 2.0;
 const STRIP_GAP: f32 = 0.6;
 const STRIP_MARGIN: i8 = 4;
-/// No wider than the strip's margin, or the window's edge would cut it.
-const MAX_OUTLINE: f32 = STRIP_MARGIN as f32;
+const MAX_OUTLINE: f32 = crate::view::MAX_OUTLINE;
+const _: () = assert!(MAX_OUTLINE <= STRIP_MARGIN as f32);
 const CONNECTED: Color32 = Color32::from_rgb(60, 200, 100);
 /// In a save, but without the fishing rod equipped.
 const NO_ROD: Color32 = Color32::from_rgb(70, 150, 240);
@@ -390,6 +390,9 @@ impl App {
         );
         let radius = caps.span() / 2.0;
         let color = match snap.link {
+            // In a save whose catches cannot be read: the grid is not the journal, and green
+            // would say it is.
+            Link::Attached if snap.caught.is_none() => DISCONNECTED,
             Link::Attached | Link::Unmapped if snap.rod == Some(false) => NO_ROD,
             Link::Attached | Link::Unmapped | Link::Demo => CONNECTED,
             Link::Menu => IN_MENU,
@@ -636,7 +639,7 @@ impl App {
         let dupes: u32 = {
             let t = self.shared.lock().unwrap();
             let counts = t.caught.as_ref().unwrap_or(&t.marks);
-            counts.iter().map(|count| count.saturating_sub(1)).sum()
+            counts.iter().fold(0, |sum, count| sum.saturating_add(count.saturating_sub(1)))
         };
         ui.checkbox(&mut view.show_dupes, format!("DUPES ({dupes})"))
             .on_hover_text("x2 on a fish caught more than once; the number here is how many extra catches there are in all");
@@ -1411,6 +1414,31 @@ mod tests {
     fn the_strip_manages_without_counts() {
         let fit = StripFit::new(20.0, 14.0, 8.0, &[], None);
         assert_eq!(fit, StripFit { goal: false, lines: vec![0], min_width: 14.0 });
+    }
+
+    #[test]
+    fn a_save_whose_catches_cannot_be_read_does_not_get_a_green_dot() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let mut snap = app.snapshot();
+        let mut dot = |snap: &Snapshot| {
+            let input = egui::RawInput::default();
+            let mut output = ctx.run_ui(input, |ui| {
+                app.status_bar(ui, snap);
+            });
+            output.textures_delta.clear();
+            let fill = output.shapes.iter().find_map(|clipped| match &clipped.shape {
+                Shape::Circle(dot) => Some(dot.fill),
+                _ => None,
+            });
+            fill.unwrap()
+        };
+        (snap.link, snap.rod, snap.caught) = (Link::Attached, Some(true), None);
+        assert_eq!(dot(&snap), DISCONNECTED);
+        snap.caught = Some([0; FISH_COUNT]);
+        assert_eq!(dot(&snap), CONNECTED);
+        snap.rod = Some(false);
+        assert_eq!(dot(&snap), NO_ROD);
     }
 
     #[test]

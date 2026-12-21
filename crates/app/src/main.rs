@@ -111,6 +111,13 @@ fn main() -> ExitCode {
 
     logfile::init();
     logfile::write(&format!("FishSplit {VERSION}{BUILD}"));
+    // A crash is written down and nothing more: a message box would take the focus from the
+    // game in the middle of a run.
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        logfile::write(&format!("crashed: {panic}"));
+        default(panic);
+    }));
     match ui::run(source, settings_open) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

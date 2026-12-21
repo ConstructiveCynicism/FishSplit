@@ -49,7 +49,14 @@ pub struct Catches {
     names: BTreeMap<u64, Option<usize>>,
     /// What was last reported and the scene it was read in, for [`Catches::hold`].
     last: Option<([u32; FISH_COUNT], String)>,
+    /// Reads that have failed in a row.
+    failed: u32,
 }
+
+/// Failed reads in a row (two seconds of them) before the catches are given up as unreadable. A
+/// single one happens while the game is changing a dictionary - at the board above all, which
+/// is when [`Catches::hold`] is needed - and must not blank the grid or drop what is held.
+const GIVES_UP: u32 = 40;
 
 /// One of PlayerData's `SerializableNamedList` fields.
 pub struct NamedData {
@@ -86,6 +93,7 @@ impl Catches {
             deposited: NamedData::new("ReelbugsDeposited"),
             names: BTreeMap::new(),
             last: None,
+            failed: 0,
         }
     }
 
@@ -93,11 +101,14 @@ impl Catches {
     /// fish that is only on the board. `None` when the data cannot be read right now (no
     /// PlayerData yet, a read that failed) - never zeros as a stand-in.
     pub fn read(&mut self, game: &Game, scene: &str) -> Option<[u32; FISH_COUNT]> {
-        let counts = self.read_now(game);
-        if counts.is_none() {
-            self.last = None;
-        }
-        let mut counts = counts?;
+        let Some(mut counts) = self.read_now(game) else {
+            self.failed = self.failed.saturating_add(1);
+            if self.failed >= GIVES_UP {
+                self.last = None;
+            }
+            return self.last.as_ref().map(|(last, _)| *last);
+        };
+        self.failed = 0;
         self.hold(&mut counts, scene);
         self.last = Some((counts, scene.into()));
         Some(counts)
@@ -107,6 +118,7 @@ impl Catches {
     /// open in the scene the last one was left in.
     pub fn forget(&mut self) {
         self.last = None;
+        self.failed = 0;
     }
 
     fn read_now(&mut self, game: &Game) -> Option<[u32; FISH_COUNT]> {
@@ -153,12 +165,17 @@ impl Catches {
     ) -> Option<usize> {
         let fish = match self.names.get(&key.value()) {
             Some(&known) => known,
-            None => game
-                .module
-                .read_string_object::<MAX_ITEM_NAME>(game.process, key.into())
-                .ok()
-                .and_then(|name| String::from_utf16(name.as_slice()).ok())
-                .and_then(|name| fish_data::index_of_item(&name)),
+            None => {
+                // A name that could not be read is not remembered as "not a fish": the key stays
+                // for the rest of the session, and so would the mistake.
+                let name = game
+                    .module
+                    .read_string_object::<MAX_ITEM_NAME>(game.process, key.into())
+                    .ok()?;
+                String::from_utf16(name.as_slice())
+                    .ok()
+                    .and_then(|name| fish_data::index_of_item(&name))
+            }
         };
         seen.insert(key.value(), fish);
         fish

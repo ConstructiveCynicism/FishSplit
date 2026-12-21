@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Builds the release executable for one platform and lays out what gets uploaded in dist/:
-# the file people download and its SHA-256 beside it (sha256sum's format, so `sha256sum -c`
-# reads it). CI and the release workflow both run this, so a test build and a release are
-# made the same way.
+# Builds the release executable for one platform and puts the file people download in dist/.
+# CI and the release workflow both run this, so a test build and a release are made the same
+# way.
 #
 #   scripts/package.sh windows-x64 | linux-x64 | macos-universal
 #
@@ -40,12 +39,4 @@ case "$platform" in
         ;;
 esac
 
-cd dist
-for file in *; do
-    if command -v sha256sum > /dev/null; then
-        sha256sum "$file" > "$file.sha256"
-    else
-        shasum -a 256 "$file" > "$file.sha256"
-    fi
-    echo "$(cat "$file.sha256")  ($(wc -c < "$file" | tr -d ' ') bytes)"
-done
+ls -l dist

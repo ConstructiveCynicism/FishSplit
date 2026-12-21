@@ -1,5 +1,5 @@
 # A tag v<version> builds the release: lint and tests, the executable for Windows, Linux and
-# macOS, a SHA-256 beside each, a build-provenance attestation for each, and a GitHub release
+# macOS, a build-provenance attestation for each, and a GitHub release
 # with the CHANGELOG section for that version as its notes. The tag has to match the version in
 # Build.props, so a release can never carry a version other than the one the tool reports.
 #
@@ -8,7 +8,6 @@
 #
 # Verifying a download (see SECURITY.md):
 #   gh attestation verify FishSplit-windows-x64.exe --repo ConstructiveCynicism/FishSplit
-#   sha256sum -c FishSplit-linux-x64.tar.gz.sha256
 #
 # workflow_dispatch runs the same builds and uploads the artifacts without publishing a release.
 

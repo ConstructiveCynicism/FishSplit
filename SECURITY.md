@@ -22,4 +22,4 @@ Every release is built and attested by this repository's GitHub Actions workflow
 gh attestation verify FishSplit-windows-x64.exe --repo ConstructiveCynicism/FishSplit
 ```
 
-or compare its SHA-256 with the `.sha256` file beside it on the release page (`sha256sum -c <file>.sha256`, or `certutil -hashfile <file> SHA256` on Windows). The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper will warn on the first run of a new release.
+The builds are not code-signed, so Windows SmartScreen and macOS Gatekeeper will warn on the first run of a new release.

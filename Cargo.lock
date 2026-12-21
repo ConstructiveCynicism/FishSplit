@@ -1140,7 +1140,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "fish-data"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "serde",
  "toml 0.9.12+spec-1.1.0",
@@ -1148,7 +1148,7 @@ dependencies = [
 
 [[package]]
 name = "fishsplit"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "directories",
  "eframe",
@@ -1166,7 +1166,7 @@ dependencies = [
 
 [[package]]
 name = "fishsplit-reader"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "asr",
  "dlmalloc",

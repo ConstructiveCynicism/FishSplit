@@ -6,7 +6,7 @@
 #
 #   scripts/package.sh windows-x64 | linux-x64 | macos-universal
 #
-# FISHSPLIT_VERSION, when set, is the version the build reports instead of Cargo.toml's
+# FISHSPLIT_VERSION, when set, is the version the build reports instead of Build.props'
 # (CI sets it to "<version>-ci.<run>+<sha>").
 set -euo pipefail
 platform=${1:?usage: package.sh windows-x64|linux-x64|macos-universal}

@@ -13,7 +13,7 @@ use fish_data::{FISH, FISH_COUNT, Fish, GROUPS, Lure, catchable, fish_in_group};
 use livesplit_hotkey::KeyCode;
 
 use crate::{
-    BUILD, MEMORY, Source, VERSION,
+    BUILD, BUILD_DATE, MEMORY, Source, VERSION,
     color::Rgb,
     config::{self, Config},
     fonts,
@@ -600,6 +600,7 @@ impl App {
 
     fn settings(&mut self, ui: &mut Ui) {
         self.take_captured(ui);
+        ui.label(format!("FishSplit {VERSION} ({BUILD_DATE}){BUILD}"));
         let section = |ui: &mut Ui, title: &str, app: &mut Self, body: fn(&mut Self, &mut Ui)| {
             egui::CollapsingHeader::new(RichText::new(title).strong())
                 // Tests draw every section, to find two widgets with one id.
@@ -831,7 +832,6 @@ impl App {
     }
 
     fn about(&mut self, ui: &mut Ui) {
-        ui.label(format!("FishSplit {VERSION}{BUILD}"));
         for (what, path) in [("Settings", config::path()), ("Log", logfile::path())] {
             if let Some(path) = path {
                 ui.label(format!("{what}: {}", path.display()));

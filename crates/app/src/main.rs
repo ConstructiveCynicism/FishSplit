@@ -30,11 +30,10 @@ const BUILD: &str = if MEMORY { "" } else { " (no memory reading)" };
 #[cfg(feature = "memory")]
 const READER_WASM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/reader.wasm"));
 
-/// "0.1.0", or "0.1.0-ci.42+abc1234" for a CI test build (see .github/workflows/ci.yml).
-pub const VERSION: &str = match option_env!("FISHSPLIT_VERSION") {
-    Some(v) => v,
-    None => env!("CARGO_PKG_VERSION"),
-};
+/// "0.2.0" from Build.props, or "0.2.0-ci.42+abc1234" for a CI test build (build.rs).
+pub const VERSION: &str = env!("FISHSPLIT_VERSION");
+/// "2026-12-21": Build.props' date, or the day of the build.
+pub const BUILD_DATE: &str = env!("FISHSPLIT_BUILD_DATE");
 
 #[cfg(feature = "memory")]
 const USAGE: &str = "\

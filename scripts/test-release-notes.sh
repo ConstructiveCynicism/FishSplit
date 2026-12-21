@@ -18,6 +18,7 @@ cat > "$tmp/full.md" <<'EOF'
 EOF
 printf '### Unreleased\n\n- only this\n\n' > "$tmp/unreleased.md"
 printf 'no headings here\n' > "$tmp/none.md"
+printf '#v0.3.0\n\nHello\n\n## Features\n- one\n\n### Notes\nlast\n\n#v0.2.0\nold\n' > "$tmp/loose.md"
 
 fail=0
 expect() { # description, expected, actual
@@ -30,6 +31,8 @@ expect "v-heading"            $'- second\n- still second' "$("$here/release-note
 expect "heading without v"    "- first"                   "$("$here/release-notes.sh" v0.1.0 "$tmp/full.md")"
 expect "falls back to unreleased" "- not out yet"         "$("$here/release-notes.sh" v9.9.9 "$tmp/full.md")"
 expect "unreleased, any case" "- only this"               "$("$here/release-notes.sh" v1.0.0 "$tmp/unreleased.md")"
+expect "headings inside the notes" $'Hello\n\n## Features\n- one\n\n### Notes\nlast' "$("$here/release-notes.sh" v0.3.0 "$tmp/loose.md")"
+expect "no space after the #" "old"                       "$("$here/release-notes.sh" v0.2.0 "$tmp/loose.md")"
 if "$here/release-notes.sh" v1.0.0 "$tmp/none.md" > /dev/null; then
     echo "FAIL a changelog with no sections should exit 1"; fail=1
 fi

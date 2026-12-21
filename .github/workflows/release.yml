@@ -1,7 +1,7 @@
 # A tag v<version> builds the release: lint and tests, the executable for Windows, Linux and
 # macOS, a SHA-256 beside each, a build-provenance attestation for each, and a GitHub release
 # with the CHANGELOG section for that version as its notes. The tag has to match the version in
-# Cargo.toml, so a release can never carry a version other than the one the tool reports.
+# Build.props, so a release can never carry a version other than the one the tool reports.
 #
 # The release is created as a draft, filled by the three build jobs, and published only once
 # all three have uploaded - nobody can download a release that is missing a platform.
@@ -39,7 +39,7 @@ jobs:
       run: |
         version=$(scripts/version.sh)
         if [ "$IS_TAG" = true ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
-          echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+          echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Build.props"
           exit 1
         fi
         echo "Releasing $version+${GITHUB_SHA::7}"

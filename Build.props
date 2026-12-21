@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- The one place the version is written: Settings, the log, the executable's properties and
+       the release tag (v0.2.0) all read it from here. BuildDate is shown beside it; left
+       empty, a build takes the day it is made (UTC). -->
+  <PropertyGroup>
+    <Version>0.2.0</Version>
+    <BuildDate></BuildDate>
+  </PropertyGroup>
+
+</Project>

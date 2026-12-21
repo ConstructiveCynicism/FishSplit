@@ -6,8 +6,8 @@ members = ["crates/fish-data", "crates/reader", "crates/app"]
 default-members = ["crates/fish-data", "crates/app"]
 
 [workspace.package]
-# The one version: the tag (v<version>), the About box and the release all read it from here.
-version = "0.1.0"
+# Not the tool's version: that is in Build.props, which crates/app/build.rs reads.
+version = "0.0.0"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT"

@@ -1,7 +1,7 @@
 # Lint, test and build on every push to main and every pull request.
 #
 # What the build jobs upload is a *test build*: it reports its version as
-# 0.1.0-ci.123+abc1234 (Settings > About, the log file, and --version), so a build handed to a runner
+# 0.2.0-ci.123+abc1234 (Settings, the log file, and --version), so a build handed to a runner
 # to try can be traced back to this run and this commit. On a push the files are attested as
 # well (see release.yml for what that buys); a pull request's build is not, since a PR from a
 # fork cannot be given the signing token.

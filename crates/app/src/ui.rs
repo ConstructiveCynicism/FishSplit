@@ -596,7 +596,6 @@ impl App {
         section(ui, "Display", self, Self::display_settings);
         section(ui, "Text", self, Self::text_settings);
         section(ui, "Color", self, Self::color_settings);
-        section(ui, "Misc", self, Self::misc_settings);
         section(ui, "About", self, Self::about);
     }
 
@@ -631,8 +630,22 @@ impl App {
                 view.rare.clear();
             }
         });
-        ui.checkbox(&mut view.show_dupes, "Dupe counter")
-            .on_hover_text("x2 on a fish caught more than once");
+        // Every catch of a fish after its first.
+        let dupes: u32 = {
+            let t = self.shared.lock().unwrap();
+            let counts = t.caught.as_ref().unwrap_or(&t.marks);
+            counts.iter().map(|count| count.saturating_sub(1)).sum()
+        };
+        ui.checkbox(&mut view.show_dupes, format!("DUPES ({dupes})"))
+            .on_hover_text("x2 on a fish caught more than once; the number here is how many extra catches there are in all");
+        if !MEMORY {
+            let clear = ui.button("Clear all click-marks").on_hover_text(
+                "Click a fish for each catch, which adds a cast; right-click it to clear it",
+            );
+            if clear.clicked() {
+                self.shared.lock().unwrap().unmark_all();
+            }
+        }
     }
 
     fn hotkey_settings(&mut self, ui: &mut Ui) {
@@ -679,7 +692,7 @@ impl App {
     fn display_settings(&mut self, ui: &mut Ui) {
         let view = &mut self.config.view;
         ui.horizontal(|ui| {
-            ui.label("Show");
+            ui.label("Show Groups");
             for (mode, label, hint) in [
                 (Mode::All, "All", "Every ticked group"),
                 (
@@ -698,9 +711,7 @@ impl App {
                     .on_hover_text("Its ticked groups, while the Linecaster is equipped");
             });
             ui.checkbox(&mut view.hide_without_rod, "Hide program while Linecaster is unequipped")
-                .on_hover_text(
-                    "The fish, the counts and the dot; right-click the window for Settings",
-                );
+                .on_hover_text("The fish, the counts and the dot");
         }
         ui.checkbox(&mut view.hide_caught, "Hide fish once caught");
         ui.checkbox(&mut view.show_headers, "Group headings")
@@ -720,6 +731,7 @@ impl App {
         );
         ui.checkbox(&mut view.area_theme, "Area theme")
             .on_hover_text("Fish not caught have the colour of their area");
+        ui.checkbox(&mut view.always_on_top, "Always on top");
     }
 
     fn text_settings(&mut self, ui: &mut Ui) {
@@ -780,18 +792,6 @@ impl App {
                 ui.end_row();
             }
         });
-    }
-
-    fn misc_settings(&mut self, ui: &mut Ui) {
-        ui.checkbox(&mut self.config.view.always_on_top, "Always on top");
-        if !MEMORY {
-            let clear = ui.button("Clear all click-marks").on_hover_text(
-                "Click a fish for each catch, which adds a cast; right-click it to clear it",
-            );
-            if clear.clicked() {
-                self.shared.lock().unwrap().unmark_all();
-            }
-        }
     }
 
     fn about(&mut self, ui: &mut Ui) {
@@ -943,7 +943,10 @@ impl eframe::App for App {
                 window,
                 |ui, _| {
                     egui::CentralPanel::default().show(ui, |ui| {
-                        egui::ScrollArea::vertical().show(ui, |ui| self.settings(ui));
+                        // Full width, or the scroll bar sits against the text and moves with it.
+                        egui::ScrollArea::vertical()
+                            .auto_shrink(false)
+                            .show(ui, |ui| self.settings(ui));
                     });
                     if ui.ctx().input(|i| i.viewport().close_requested()) {
                         self.settings_open = false;

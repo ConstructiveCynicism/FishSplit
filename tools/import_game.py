@@ -3,17 +3,20 @@
 
     python3 tools/import_game.py "path/to/Hollow Knight Silksong"
 
-Three things come out of the game's own records of fish ("Reelbug" assets) and tools:
+Four things come out of the game's own records of fish ("Reelbug" assets) and tools:
 
   * `item` in data/fish.toml - the name of the fish's inventory item ("Reelbug Gold Spindle"
     for the fish whose code name is "Spindle Gold"). It is the key the save file and the
     game's memory hold catches under, and it is not always "Reelbug " + the code name.
+  * `reel` in data/fish.toml - the name of the animation the fish plays while it is reeled in
+    ("Spindle Gold Reel"). A fish out of the water still carries it, which is how memory
+    tells which fish that is.
   * assets/icons/<code name>.png - the fish's picture from the catch board, trimmed to the
     drawing so it fills a square cell.
   * assets/app-icon.png and .ico - the Linecaster, the fishing tool, from the inventory.
 
-data/fish.toml must already exist (tools/import_sheet.py writes it); only its `item` lines
-are touched. Nothing else from the game is written anywhere.
+data/fish.toml must already exist (tools/import_sheet.py writes it); only its `item` and
+`reel` lines are touched. Nothing else from the game is written anywhere.
 
 Requires UnityPy, TypeTreeGeneratorAPI and Pillow.
 """
@@ -102,9 +105,10 @@ def main() -> None:
             textures[tex.m_Name] = tex
 
     text = FISH_TOML.read_text(encoding="utf-8")
-    text = re.sub(r"^item = .*\n", "", text, flags=re.M)
+    text = re.sub(r"^(item|reel) = .*\n", "", text, flags=re.M)
     ids = re.findall(r'^\[\[fish\]\]\nid = "(.*)"$', text, flags=re.M)
     items = {}
+    reels = {}
     ICONS.mkdir(parents=True, exist_ok=True)
     for code in ids:
         reelbug = reelbugs.get(code)
@@ -114,6 +118,7 @@ def main() -> None:
         if item is None or "rewardTier" not in item or not reelbug["showInCollection"]:
             sys.exit(f"{code}: not a collectable fish in this version of the game")
         items[code] = item["m_Name"]
+        reels[code] = reelbug["animationReel"]
 
         sprite = reelbug["hangingBoardSprite"]["m_SubObjectName"]
         if sprite not in textures:
@@ -132,14 +137,17 @@ def main() -> None:
 
     if len(set(items.values())) != len(items):
         sys.exit("two fish share an inventory item")
+    if "" in reels.values() or len(set(reels.values())) != len(reels):
+        sys.exit("a fish has no reel animation, or two fish share one")
 
     def with_item(match: re.Match) -> str:
-        return f'{match.group(0)}\nitem = "{items[match.group(1)]}"'
+        code = match.group(1)
+        return f'{match.group(0)}\nitem = "{items[code]}"\nreel = "{reels[code]}"'
 
     text = re.sub(r'^\[\[fish\]\]\nid = "(.*)"$', with_item, text, flags=re.M)
     FISH_TOML.write_text(text, encoding="utf-8", newline="\n")
     app_icon(assets, bundles, types)
-    print(f"Unity {version}: {len(items)} fish - item names in {FISH_TOML}, pictures in {ICONS}, icon in {APP_ICON}")
+    print(f"Unity {version}: {len(items)} fish - item and reel names in {FISH_TOML}, pictures in {ICONS}, icon in {APP_ICON}")
 
 
 if __name__ == "__main__":

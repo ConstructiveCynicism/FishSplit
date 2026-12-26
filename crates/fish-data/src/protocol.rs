@@ -35,6 +35,14 @@ pub const KEY_ROD: &str = "fishsplit.rod";
 /// read; after that it keeps its last value.
 pub const KEY_LURE: &str = "fishsplit.lure";
 
+/// Whether the game's time is standing still (the pause menu): `"1"`, `"0"`, or `""` while that
+/// cannot be read.
+pub const KEY_PAUSED: &str = "fishsplit.paused";
+/// Fish seen coming out of the water since the reader started, picked up or not: counts as in
+/// [`KEY_CAUGHT`]. They only go up; the app counts the steps. Not set until the game's state
+/// machines have been read.
+pub const KEY_LANDED: &str = "fishsplit.landed";
+
 /// No Silksong process.
 pub const STATUS_WAITING: &str = "waiting";
 /// A process, but Mono's structures are not resolved yet (the game is still starting).
@@ -82,6 +90,7 @@ pub fn hello_matches(value: &str) -> bool {
     value == hello()
 }
 
+/// Also what [`KEY_LANDED`] is written as.
 pub fn encode_caught(counts: &[u32; FISH_COUNT]) -> String {
     let mut s = String::with_capacity(FISH_COUNT * 2);
     for (i, c) in counts.iter().enumerate() {

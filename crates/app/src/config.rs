@@ -74,11 +74,8 @@ pub fn load() -> (Config, Option<String>) {
         return (Config::default(), Some("no config directory on this system".into()));
     };
     match fs::read_to_string(&path) {
-        Ok(text) => match toml::from_str::<Config>(&text) {
-            Ok(mut config) => {
-                config.view.clamp();
-                (config, None)
-            }
+        Ok(text) => match parse(&text) {
+            Ok(config) => (config, None),
             Err(e) => {
                 let aside = path.with_extension("toml.bad");
                 let _ = fs::rename(&path, &aside);
@@ -90,6 +87,20 @@ pub fn load() -> (Config, Option<String>) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => (Config::default(), None),
         Err(e) => (Config::default(), Some(format!("reading {}: {e}", path.display()))),
     }
+}
+
+/// The config a file's text holds, with its numbers brought into range.
+fn parse(text: &str) -> Result<Config, toml::de::Error> {
+    let mut config: Config = toml::from_str(text)?;
+    // Files from before the cells had a transparency of their own: the background's was theirs
+    // too, and they keep the look they had.
+    let table: toml::Table = toml::from_str(text)?;
+    let view = table.get("view").and_then(|view| view.as_table());
+    if view.is_some_and(|view| !view.contains_key("cell_transparency")) {
+        config.view.cell_transparency = config.view.transparency;
+    }
+    config.view.clamp();
+    Ok(config)
 }
 
 pub fn save(config: &Config) -> Result<(), String> {
@@ -143,6 +154,16 @@ mod tests {
         let mut same = Config::default();
         same.view.clamp();
         assert_eq!(same, Config::default());
+    }
+
+    #[test]
+    fn cells_keep_the_transparency_an_older_file_gave_them() {
+        let view = |text| parse(text).unwrap().view;
+        let old = view("[view]\ntransparency = 40");
+        assert_eq!((old.transparency, old.cell_transparency), (40, 40));
+        let new = view("[view]\ntransparency = 40\ncell_transparency = 10");
+        assert_eq!((new.transparency, new.cell_transparency), (40, 10));
+        assert_eq!(parse("").unwrap(), Config::default());
     }
 
     #[test]

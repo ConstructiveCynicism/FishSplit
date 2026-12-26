@@ -9,7 +9,7 @@ use std::{
 };
 
 use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Rect, RichText, Sense, Ui, Vec2};
-use fish_data::{FISH, FISH_COUNT, Fish, GROUPS, Lure, catchable, fish_in_group};
+use fish_data::{FISH, FISH_COUNT, Fish, GROUPS, Lure, catchable};
 use livesplit_hotkey::KeyCode;
 
 use crate::{
@@ -20,7 +20,7 @@ use crate::{
     hotkeys::Bindings,
     icons::Icons,
     logfile,
-    state::{Link, Notify, Shared, Tracker},
+    state::{self, Link, Notify, Shared, Tracker},
     view::{Action, Mode, TimeMode},
 };
 
@@ -145,8 +145,10 @@ struct Snapshot {
     lure: Option<Lure>,
     caught: Option<[u32; FISH_COUNT]>,
     marks: [u32; FISH_COUNT],
+    /// `Tracker::left`.
+    left: [u32; FISH_COUNT],
     casts: u32,
-    /// The line: whether it is out, and for how long it has been in all.
+    /// The line: whether its time is running, and how long it has been out in all.
     line_is_out: bool,
     line_out: Duration,
 }
@@ -252,8 +254,9 @@ impl App {
             lure: t.lure,
             caught: t.caught,
             marks: t.marks,
+            left: t.left,
             casts: t.casts,
-            line_is_out: t.casting == Some(true),
+            line_is_out: t.line_running(),
             line_out: t.line_out(),
         }
     }
@@ -283,6 +286,11 @@ impl App {
             Some(counts) => counts[fish],
             None => snap.marks[fish],
         }
+    }
+
+    /// Times caught for the "x2": the fish left lying count too.
+    fn times(&self, snap: &Snapshot, fish: usize) -> u32 {
+        state::times(snap.caught.as_ref(), &snap.marks, &snap.left, fish)
     }
 
     /// Saves, rebinds and re-applies whatever part of the config changed this frame.
@@ -315,14 +323,15 @@ impl App {
         let (view, colors) = (&self.config.view, &self.config.view.colors);
         // AVAILABLE and CAUGHT are about the room Hornet is in: of the fish its pools can give,
         // how many are still needed (and bite on the lure that is on) and how many are already
-        // caught. TOTAL is everything caught.
+        // caught. TOTAL is everything caught. Fish left out for their lure are in none of them.
+        let counted = || (0..FISH_COUNT).filter(|i| !view.excluded(*i));
         let here = |i: &usize| FISH[*i].in_scene(&snap.scene);
         let bites = |i: &usize| catchable(*i, &snap.scene, snap.lure);
         let is_caught = |i: &usize| self.count(snap, *i) > 0;
-        let available = (0..FISH_COUNT).filter(bites).filter(|i| !is_caught(i)).count();
-        let caught = (0..FISH_COUNT).filter(here).filter(is_caught).count();
-        let total = (0..FISH_COUNT).filter(is_caught).count();
-        let rare = (0..FISH_COUNT).filter(|i| view.is_rare(*i));
+        let available = counted().filter(bites).filter(|i| !is_caught(i)).count();
+        let caught = counted().filter(here).filter(is_caught).count();
+        let total = counted().filter(is_caught).count();
+        let rare = counted().filter(|i| view.is_rare(*i));
         let (rare_caught, rare) = (rare.clone().filter(is_caught).count(), rare.count());
 
         let font = FontId::new(view.text.counter_size, fonts::family());
@@ -452,15 +461,14 @@ impl App {
         }
         let mut width: f32 = 0.0;
         for group in self.config.view.visible_groups(&snap.scene) {
-            let fish: Vec<usize> = fish_in_group(group)
-                .map(|(i, _)| i)
-                .filter(|&i| !(hide_caught && self.count(snap, i) > 0))
-                .collect();
+            let all: Vec<usize> = self.config.view.group_fish(group).collect();
+            let caught = all.iter().filter(|&&i| self.count(snap, i) > 0).count();
+            let total = all.len();
+            let fish: Vec<usize> =
+                all.into_iter().filter(|&i| !(hide_caught && self.count(snap, i) > 0)).collect();
             if fish.is_empty() {
                 continue;
             }
-            let total = fish_in_group(group).count();
-            let caught = fish_in_group(group).filter(|&(i, _)| self.count(snap, i) > 0).count();
             let (text, colors) = (&self.config.view.text, &self.config.view.colors);
             let outline = Outline { width: text.outline, color: colors.outline.color() };
             let font = FontId::new(text.heading_size, fonts::family());
@@ -532,6 +540,8 @@ impl App {
         let (cell, gap, colors) = (view.cell_size, view.gap, view.colors.clone());
         let (show_dupes, dupes_size) = (view.show_dupes, view.text.dupes_size);
         let outline = view.text.outline;
+        let outlines = view.cell_outlines;
+        let border = egui::Stroke::new((cell / 16.0).round().max(2.0), Color32::WHITE);
         let pitch = cell + gap;
         let columns = match view.columns {
             // The 0.01 is for a window already fitted to a whole number of cells: rounding in
@@ -555,30 +565,39 @@ impl App {
             let rect = Rect::from_min_size(area.min + offset, Vec2::splat(cell));
             let count = self.count(snap, i);
             let view = &self.config.view;
-            let (fill, paint) = if count > 0 {
+            let (state, fill) = if count > 0 {
                 (colors.caught, colors.caught.color())
             } else if catchable(i, &snap.scene, snap.lure) {
                 (colors.here, colors.here.color())
             } else {
                 let needed = view.needed_cell(i, groups);
-                (needed, view.see_through(needed))
+                (needed, view.needed_fill(needed))
             };
             if ui.is_rect_visible(rect) {
-                ui.painter().rect_filled(rect, CornerRadius::ZERO, paint);
-                self.cell_rects.push(rect);
-                paint_cell(ui, rect, &FISH[i], self.icons.get(i), fill, name_size);
-                if view.is_rare(i) {
-                    let stroke =
-                        egui::Stroke::new((cell / 16.0).round().max(2.0), colors.rare.color());
-                    ui.painter().rect_stroke(
-                        rect,
-                        CornerRadius::ZERO,
-                        stroke,
-                        egui::StrokeKind::Inside,
-                    );
+                let line = |rect: Rect, color: Rgb| {
+                    let stroke = egui::Stroke { color: color.color(), ..border };
+                    let inside = egui::StrokeKind::Inside;
+                    ui.painter().rect_stroke(rect, CornerRadius::ZERO, stroke, inside);
+                };
+                // As outlines the state is a line around the cell, and what is inside it is the
+                // window's background, which is then not left out from behind this cell.
+                let (behind, inner) = if outlines {
+                    (colors.background, rect.shrink(border.width))
+                } else {
+                    ui.painter().rect_filled(rect, CornerRadius::ZERO, fill);
+                    self.cell_rects.push(rect);
+                    (state, rect)
+                };
+                paint_cell(ui, rect, &FISH[i], self.icons.get(i), behind, name_size);
+                if outlines {
+                    line(rect, state);
                 }
-                if show_dupes && count > 1 {
-                    paint_dupes(ui, rect, fill, count, dupes_size, outline);
+                if view.is_rare(i) {
+                    line(inner, colors.rare);
+                }
+                let times = self.times(snap, i);
+                if show_dupes && times > 1 {
+                    paint_dupes(ui, inner, behind, times, dupes_size, outline);
                 }
             }
             let on_this = |at: Option<egui::Pos2>| at.is_some_and(|at| rect.contains(at));
@@ -669,8 +688,7 @@ impl App {
         // Every catch of a fish after its first.
         let dupes: u32 = {
             let t = self.shared.lock().unwrap();
-            let counts = t.caught.as_ref().unwrap_or(&t.marks);
-            counts.iter().fold(0, |sum, count| sum.saturating_add(count.saturating_sub(1)))
+            (0..FISH_COUNT).fold(0, |sum, fish| sum.saturating_add(t.times(fish).saturating_sub(1)))
         };
         ui.checkbox(&mut view.show_dupes, format!("DUPES ({dupes})"))
             .on_hover_text("x2 on a fish caught more than once; the number here is how many extra catches there are in all");
@@ -750,6 +768,8 @@ impl App {
                 .on_hover_text("The fish, the counts and the dot");
         }
         ui.checkbox(&mut view.hide_caught, "Hide fish once caught");
+        ui.checkbox(&mut view.exclude_lava, "Exclude lava fish");
+        ui.checkbox(&mut view.exclude_lifeblood, "Exclude Lifeblood fish");
         ui.checkbox(&mut view.show_headers, "Group headings")
             .on_hover_text("Each group on its own rows, under its name");
         ui.checkbox(&mut view.show_status, "Status bar").on_hover_text(
@@ -764,6 +784,13 @@ impl App {
             egui::Slider::new(&mut view.transparency, 0..=100)
                 .suffix("%")
                 .text("Background transparency"),
+        );
+        ui.checkbox(&mut view.cell_outlines, "Cell colors as outlines");
+        ui.add_enabled(
+            !view.cell_outlines,
+            egui::Slider::new(&mut view.cell_transparency, 0..=100)
+                .suffix("%")
+                .text("Cell transparency"),
         );
         ui.checkbox(&mut view.area_theme, "Area theme")
             .on_hover_text("Fish not caught have the colour of their area");
@@ -1698,6 +1725,64 @@ mod tests {
             app.status_bar(ui, &snap);
         });
         assert_eq!(shown, ["TOTAL: 1/60"]);
+    }
+
+    #[test]
+    fn fish_left_lying_show_as_dupes_of_a_fish_in_the_journal() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let mut snap = app.snapshot();
+        let mut counts = [0; FISH_COUNT];
+        counts[7] = 1;
+        snap.caught = Some(counts);
+        (snap.left[7], snap.left[8]) = (2, 1);
+        let shown = draw(&ctx, |ui| {
+            app.fish_grid(ui, &snap);
+        });
+        // The other one was never picked up, so the journal does not have it at all.
+        assert_eq!(shown, ["x3"]);
+    }
+
+    #[cfg(feature = "memory")]
+    #[test]
+    fn fish_left_out_for_their_lure_are_not_drawn_or_counted() {
+        use fish_data::Rod;
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let mut snap = app.snapshot();
+        snap.caught = Some([1; FISH_COUNT]);
+        app.config.view.show_headers = true;
+        app.config.view.exclude_lava = true;
+        app.config.view.exclude_lifeblood = true;
+        let left = FISH.iter().filter(|f| !matches!(f.rod, Rod::Lava | Rod::Lifeblood)).count();
+        let strip = draw(&ctx, |ui| {
+            app.status_bar(ui, &snap);
+        });
+        assert!(strip.contains(&format!("TOTAL: {left}/60")), "{strip:?}");
+        // A group of lava fish only has nothing left to show, and so no heading.
+        let lava = GROUPS.iter().find(|g| g.fish.iter().all(|&i| FISH[i].rod == Rod::Lava));
+        let headings = draw(&ctx, |ui| {
+            app.fish_grid(ui, &snap);
+        });
+        assert!(!headings.iter().any(|t| t.starts_with(lava.unwrap().name)));
+    }
+
+    #[test]
+    fn as_outlines_the_background_is_behind_the_cells_too() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let snap = app.snapshot();
+        let mut cells = |outlines| {
+            app.config.view.cell_outlines = outlines;
+            app.cell_rects.clear();
+            draw(&ctx, |ui| {
+                app.cell_rects.clear();
+                app.fish_grid(ui, &snap);
+            });
+            app.cell_rects.len()
+        };
+        assert_eq!(cells(false), FISH_COUNT);
+        assert_eq!(cells(true), 0);
     }
 
     #[test]

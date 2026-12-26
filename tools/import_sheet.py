@@ -14,8 +14,8 @@ variant is the same pool fished without the Lifeblood lure, so it is folded into
 fish with weight 0 in a group cannot come out of it and is not listed; a group left with no
 fish (junk-only pools) is dropped. Requires openpyxl.
 
-The workbook does not have the fish's inventory item names; those come from the game through
-tools/import_game.py. The ones already in data/fish.toml are kept, so run import_game.py
+The workbook does not have the fish's inventory item names or reel animations; those come from
+the game through tools/import_game.py. The ones already in data/fish.toml are kept, so run import_game.py
 afterwards only when the list of fish has changed.
 """
 import re
@@ -53,6 +53,7 @@ def main() -> None:
     target = Path(__file__).resolve().parent.parent / "data" / "fish.toml"
     old = target.read_text(encoding="utf-8") if target.exists() else ""
     items = dict(re.findall(r'^id = "(.*)"\nitem = "(.*)"$', old, flags=re.M))
+    reels = dict(re.findall(r'^id = "(.*)"\nitem = ".*"\nreel = "(.*)"$', old, flags=re.M))
     wb = openpyxl.load_workbook(sys.argv[1], data_only=True)
     best = wb["Best Fish Location"]
     every = {r[1].value: r for r in wb["Every Fish Location"].iter_rows(min_row=2) if r[1].value}
@@ -115,6 +116,8 @@ def main() -> None:
         "#   id       the game's code name for the fish",
         "#   item     its inventory item: the key memory and the save file hold catches under",
         "#            (written by tools/import_game.py)",
+        "#   reel     the animation it plays while reeled in: how memory tells a fish out of the",
+        "#            water from the others (written by tools/import_game.py)",
         "#   name     the name the journal shows",
         "#   hint     the journal's hint for where it lives",
         "#   rod      \"\" for any rod, else the lure/rod the fish needs",
@@ -136,6 +139,7 @@ def main() -> None:
             "[[fish]]",
             f"id = {q(f['id'])}",
             f"item = {q(items.get(f['id'], ''))}",
+            f"reel = {q(reels.get(f['id'], ''))}",
             f"name = {q(f['name'])}",
             f"hint = {q(f['hint'])}",
             f"rod = {q(f['rod'])}",
@@ -147,9 +151,9 @@ def main() -> None:
         ]
     target.write_text("\n".join(out), encoding="utf-8", newline="\n")
     print(f"{target}: {len(fish)} fish in {len(groups)} groups")
-    missing = [f["id"] for f in fish if f["id"] not in items]
+    missing = [f["id"] for f in fish if f["id"] not in items or f["id"] not in reels]
     if missing:
-        print(f"no item name for {missing}: run tools/import_game.py")
+        print(f"no item or reel name for {missing}: run tools/import_game.py")
 
 
 if __name__ == "__main__":

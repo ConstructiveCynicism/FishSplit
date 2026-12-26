@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use eframe::egui::Color32;
-use fish_data::{FISH, FISH_COUNT, GROUP_COUNT, GROUPS};
+use fish_data::{FISH, FISH_COUNT, GROUP_COUNT, GROUPS, Rod};
 use serde::{Deserialize, Serialize};
 
 use crate::{MEMORY, color::Rgb, theme};
@@ -66,6 +66,10 @@ pub struct ViewConfig {
     pub rare: BTreeSet<String>,
     /// Drop a fish from the window once it is caught, leaving only what is still needed.
     pub hide_caught: bool,
+    /// Leave out the fish only the lava lure catches: they are not shown and not counted.
+    pub exclude_lava: bool,
+    /// The same for the fish only the Lifeblood lure catches.
+    pub exclude_lifeblood: bool,
     /// A heading per group, each group starting its own row. Off gives one unbroken grid.
     pub show_headers: bool,
     /// The strip along the top: the connection dot and the counts.
@@ -93,10 +97,14 @@ pub struct ViewConfig {
     /// Space between cells.
     pub gap: f32,
     pub colors: Colors,
-    /// How much of what is behind the window shows through its background and the cells of fish
-    /// not caught yet, in percent. Caught and catchable-here cells stay solid, as their colour
-    /// is the tally.
+    /// How much of what is behind the window shows through its background, in percent.
     pub transparency: u8,
+    /// A cell's state colour is a line around it, in place of a fill.
+    pub cell_outlines: bool,
+    /// How much shows through the cells of fish not caught yet, in percent. Caught and
+    /// catchable-here cells stay solid, as their colour is the tally, and so do outlines. This
+    /// was `transparency`'s doing too, until it got a setting of its own.
+    pub cell_transparency: u8,
     /// The cells of fish not caught yet take the colour of the area the fish is in.
     pub area_theme: bool,
     pub text: Text,
@@ -190,6 +198,8 @@ impl Default for ViewConfig {
             rare_fish: false,
             rare: BTreeSet::new(),
             hide_caught: false,
+            exclude_lava: false,
+            exclude_lifeblood: false,
             show_headers: false,
             show_status: true,
             show_available: true,
@@ -206,6 +216,8 @@ impl Default for ViewConfig {
             gap: 0.0,
             colors: Colors::default(),
             transparency: 0,
+            cell_outlines: false,
+            cell_transparency: 0,
             area_theme: false,
             text: Text::default(),
             room: None,
@@ -231,6 +243,17 @@ impl ViewConfig {
         self.columns = self.columns.min(FISH_COUNT);
         self.total_goal = self.total_goal.clamp(1, 999);
         self.transparency = self.transparency.min(100);
+        self.cell_transparency = self.cell_transparency.min(100);
+    }
+
+    /// Whether a fish is left out for the lure it needs.
+    pub fn excluded(&self, fish: usize) -> bool {
+        match FISH[fish].rod {
+            Rod::Lava => self.exclude_lava,
+            Rod::Lifeblood => self.exclude_lifeblood,
+            // A fish that also lives in water does not need the lava lure.
+            Rod::Any | Rod::SomewhatLava => false,
+        }
     }
 
     /// Whether a fish is marked as rare, and such marks are in use.
@@ -258,11 +281,15 @@ impl ViewConfig {
         area.map_or(self.colors.needed, |area| area.color)
     }
 
-    /// A background colour, let through as far as `transparency` says.
+    /// The window's background colour, let through as far as `transparency` says.
     pub fn see_through(&self, color: Rgb) -> Color32 {
-        let solid = 100 - u32::from(self.transparency.min(100));
-        let [r, g, b] = color.0;
-        Color32::from_rgba_unmultiplied(r, g, b, ((solid * 255 + 50) / 100) as u8)
+        faded(color, self.transparency)
+    }
+
+    /// The fill of the cell of a fish not caught yet, let through as far as `cell_transparency`
+    /// says.
+    pub fn needed_fill(&self, color: Rgb) -> Color32 {
+        faded(color, self.cell_transparency)
     }
 
     /// Ticks or unticks every group.
@@ -297,8 +324,13 @@ impl ViewConfig {
     /// Indices into `FISH` of the fish in the visible groups, each once, in journal order.
     pub fn visible_fish(&self, scene: &str) -> Vec<usize> {
         let fish: BTreeSet<usize> =
-            self.visible_groups(scene).into_iter().flat_map(|g| GROUPS[g].fish).copied().collect();
+            self.visible_groups(scene).into_iter().flat_map(|g| self.group_fish(g)).collect();
         fish.into_iter().collect()
+    }
+
+    /// Indices into `FISH` of the fish of one group that are not left out, in journal order.
+    pub fn group_fish(&self, group: usize) -> impl Iterator<Item = usize> + '_ {
+        GROUPS[group].fish.iter().copied().filter(|&fish| !self.excluded(fish))
     }
 
     /// The marks and the cast counter are not part of the view and are left to the caller.
@@ -330,6 +362,13 @@ impl ViewConfig {
         }
         self.mode = Mode::Single;
     }
+}
+
+/// A colour with `transparency` percent of what is behind it showing through.
+fn faded(color: Rgb, transparency: u8) -> Color32 {
+    let solid = 100 - u32::from(transparency.min(100));
+    let [r, g, b] = color.0;
+    Color32::from_rgba_unmultiplied(r, g, b, ((solid * 255 + 50) / 100) as u8)
 }
 
 #[cfg(test)]
@@ -390,6 +429,32 @@ mod tests {
         assert_eq!(at(0), color.color());
         assert_eq!(at(50).a(), 128);
         assert_eq!(at(100), Color32::TRANSPARENT);
+    }
+
+    #[test]
+    fn cells_have_a_transparency_of_their_own() {
+        let color = Rgb([200, 100, 0]);
+        let view = ViewConfig { transparency: 100, cell_transparency: 50, ..Default::default() };
+        assert_eq!(view.see_through(color), Color32::TRANSPARENT);
+        assert_eq!(view.needed_fill(color).a(), 128);
+        assert_eq!(ViewConfig::default().needed_fill(color), color.color());
+    }
+
+    #[test]
+    fn fish_can_be_left_out_by_the_lure_they_need() {
+        let count = |view: &ViewConfig| view.visible_fish("").len();
+        let mut view = ViewConfig::default();
+        let of = |rod| FISH.iter().filter(|f| f.rod == rod).count();
+        view.exclude_lava = true;
+        assert_eq!(count(&view), FISH_COUNT - of(Rod::Lava));
+        view.exclude_lifeblood = true;
+        assert_eq!(count(&view), FISH_COUNT - of(Rod::Lava) - of(Rod::Lifeblood));
+        // The one that lives in lava and in a few ponds stays.
+        let both = FISH.iter().position(|f| f.rod == Rod::SomewhatLava).unwrap();
+        assert!(!view.excluded(both));
+        // A group of nothing but lava fish has none left.
+        let lava = GROUPS.iter().position(|g| g.lava).unwrap();
+        assert!(view.group_fish(lava).all(|fish| FISH[fish].rod != Rod::Lava));
     }
 
     #[test]

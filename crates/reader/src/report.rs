@@ -6,8 +6,8 @@ use alloc::string::String;
 use fish_data::{
     FISH_COUNT,
     protocol::{
-        KEY_CASTING, KEY_CAUGHT, KEY_LURE, KEY_ROD, KEY_SAVE, KEY_SCENE, KEY_STATUS, Save,
-        encode_caught,
+        KEY_CASTING, KEY_CAUGHT, KEY_LANDED, KEY_LURE, KEY_PAUSED, KEY_ROD, KEY_SAVE, KEY_SCENE,
+        KEY_STATUS, Save, encode_caught,
     },
 };
 
@@ -22,6 +22,8 @@ pub struct Report {
     casting: Option<Option<bool>>,
     rod: Option<Option<bool>>,
     lure: Option<i32>,
+    paused: Option<Option<bool>>,
+    landed: Option<[u32; FISH_COUNT]>,
 }
 
 impl Report {
@@ -34,6 +36,8 @@ impl Report {
             casting: None,
             rod: None,
             lure: None,
+            paused: None,
+            landed: None,
         }
     }
 
@@ -71,6 +75,20 @@ impl Report {
         if self.casting != Some(casting) {
             self.casting = Some(casting);
             asr::timer::set_variable(KEY_CASTING, flag(casting));
+        }
+    }
+
+    pub fn paused(&mut self, paused: Option<bool>) {
+        if self.paused != Some(paused) {
+            self.paused = Some(paused);
+            asr::timer::set_variable(KEY_PAUSED, flag(paused));
+        }
+    }
+
+    pub fn landed(&mut self, landed: &[u32; FISH_COUNT]) {
+        if self.landed.as_ref() != Some(landed) {
+            self.landed = Some(*landed);
+            asr::timer::set_variable(KEY_LANDED, &encode_caught(landed));
         }
     }
 

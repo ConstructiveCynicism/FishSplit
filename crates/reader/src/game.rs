@@ -3,7 +3,7 @@
 //! Most of this follows AlexKnauth's silksong-autosplit-wasm (MIT), the auto splitter the
 //! community runs: the process names, the `GameManager._instance` root and the field names.
 //! Which save is being played (`GameState`, `profileID`, `playTime`) is from Silksong 1.1.33404's
-//! own Assembly-CSharp.
+//! own Assembly-CSharp, and so is where the game's time scale is kept (`TimeManager`).
 
 use alloc::string::String;
 
@@ -48,6 +48,7 @@ pub struct Game<'a> {
     slot: UnityPointer<2>,
     play_time: UnityPointer<3>,
     lure: UnityPointer<3>,
+    time_scales: [UnityPointer<1>; 4],
 }
 
 impl<'a> Game<'a> {
@@ -82,6 +83,13 @@ impl<'a> Game<'a> {
                 0,
                 &["_instance", "playerData", "LinecasterToolState"],
             ),
+            time_scales: [
+                "_timeScale",
+                "_cameraShakeTimeScale",
+                "_debugTimeScale",
+                "_platformBackgroundTimeScale",
+            ]
+            .map(|scale| UnityPointer::new("TimeManager", 0, &[scale])),
         }
     }
 
@@ -117,6 +125,22 @@ impl<'a> Game<'a> {
     /// Silksong 1.1.33404's Assembly-CSharp). `None` when it cannot be read.
     pub fn lure(&self) -> Option<i32> {
         self.lure.deref(self.process, &self.module, &self.image).ok()
+    }
+
+    /// Whether the game's time is standing still, as it does on the pause menu. `None` when that
+    /// cannot be read.
+    ///
+    /// Unity's own time scale is not in managed memory. The game sets it to the product of four
+    /// statics of its `TimeManager` (`UpdateTimeScale`, Silksong 1.1.33404's Assembly-CSharp;
+    /// not yet watched in a running game), and pausing sets the first of them, `_timeScale`, to
+    /// zero (`GameManager.SetPausedState`). The cheat menu's own scale and the short slow-downs
+    /// that go through `TimeControlInstance` are not looked at.
+    pub fn paused(&self) -> Option<bool> {
+        let mut scale = 1.0;
+        for part in &self.time_scales {
+            scale *= part.deref::<f32>(self.process, &self.module, &self.image).ok()?;
+        }
+        Some(scale == 0.0)
     }
 
     /// `HeroController.cState.lineCasterActive`: true from the throw of a cast until the line is

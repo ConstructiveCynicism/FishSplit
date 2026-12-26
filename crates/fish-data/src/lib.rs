@@ -86,6 +86,9 @@ pub struct Fish {
     /// The fish's inventory item, which is what memory and the save file key catches by.
     /// Usually "Reelbug " + the code name, but not always ("Reelbug Gold Spindle").
     pub item: &'static str,
+    /// The animation the fish plays while it is reeled in (`Reelbug.animationReel`), which a
+    /// fish out of the water still carries: how memory tells which fish has landed.
+    pub reel: &'static str,
     /// The name the journal shows.
     pub name: &'static str,
     /// The journal's hint for where it lives.
@@ -127,6 +130,11 @@ pub fn index_of(id: &str) -> Option<usize> {
 /// Index into [`FISH`] of the fish with this inventory item name.
 pub fn index_of_item(item: &str) -> Option<usize> {
     FISH.iter().position(|f| f.item == item)
+}
+
+/// Index into [`FISH`] of the fish with this reel animation.
+pub fn index_of_reel(reel: &str) -> Option<usize> {
+    FISH.iter().position(|f| f.reel == reel)
 }
 
 /// The fish of one group, in journal order, with their indices into [`FISH`].
@@ -212,5 +220,14 @@ mod tests {
         // Not "Reelbug " + the code name.
         assert_eq!(index_of_item("Reelbug Gold Spindle"), index_of("Spindle Gold"));
         assert_eq!(index_of_item("Spindle"), None);
+    }
+
+    #[test]
+    fn lookup_by_reel() {
+        assert_eq!(index_of_reel("Spindle Reel"), Some(0));
+        // Not always the code name + " Reel".
+        assert_eq!(index_of_reel("Iceflake Grand Struggle"), index_of("Grand Iceflake"));
+        // Junk has one too.
+        assert_eq!(index_of_reel("Junk Grey 3"), None);
     }
 }

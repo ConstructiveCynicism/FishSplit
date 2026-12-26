@@ -23,6 +23,7 @@ struct Group {
 struct Fish {
     id: String,
     item: String,
+    reel: String,
     name: String,
     hint: String,
     rod: String,
@@ -51,6 +52,12 @@ fn main() {
         assert!(!f.id.contains([',', '=', '\n']), "fish id {:?} has a reserved character", f.id);
         // An empty item would never match and the fish could never show as caught.
         assert!(!f.item.is_empty(), "fish {:?} has no item: run tools/import_game.py", f.id);
+        assert!(!f.reel.is_empty(), "fish {:?} has no reel: run tools/import_game.py", f.id);
+    }
+    // Two fish with one would be counted as each other.
+    let mut seen = HashSet::new();
+    for f in &data.fish {
+        assert!(seen.insert(&f.reel), "two fish share the reel animation {:?}", f.reel);
     }
 
     let mut out = String::new();
@@ -95,9 +102,17 @@ fn main() {
         };
         writeln!(
             out,
-            "    Fish {{ id: {:?}, item: {:?}, name: {:?}, hint: {:?}, rod: {rod}, \
+            "    Fish {{ id: {:?}, item: {:?}, reel: {:?}, name: {:?}, hint: {:?}, rod: {rod}, \
              best_pool: {:?}, best_chance: {:?}, best_scenes: &{:?}, scenes: &{:?} }},",
-            f.id, f.item, f.name, f.hint, f.best_pool, f.best_chance, f.best_scenes, f.scenes
+            f.id,
+            f.item,
+            f.reel,
+            f.name,
+            f.hint,
+            f.best_pool,
+            f.best_chance,
+            f.best_scenes,
+            f.scenes
         )
         .unwrap();
     }

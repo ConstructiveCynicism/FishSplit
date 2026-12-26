@@ -8,9 +8,9 @@ use std::{
 use fish_data::{
     FISH, FISH_COUNT, Lure,
     protocol::{
-        KEY_CASTING, KEY_CAUGHT, KEY_HELLO, KEY_LURE, KEY_ROD, KEY_SAVE, KEY_SCENE, KEY_STATUS,
-        STATUS_ATTACHED, STATUS_ATTACHING, STATUS_MENU, STATUS_UNMAPPED, STATUS_WAITING, Save,
-        decode_caught, hello_matches,
+        KEY_CASTING, KEY_CAUGHT, KEY_HELLO, KEY_LANDED, KEY_LURE, KEY_PAUSED, KEY_ROD, KEY_SAVE,
+        KEY_SCENE, KEY_STATUS, STATUS_ATTACHED, STATUS_ATTACHING, STATUS_MENU, STATUS_UNMAPPED,
+        STATUS_WAITING, Save, decode_caught, hello_matches,
     },
 };
 
@@ -52,15 +52,22 @@ pub struct Tracker {
     pub caught: Option<[u32; FISH_COUNT]>,
     /// Times each fish has been clicked. Only used while `caught` is `None`.
     pub marks: [u32; FISH_COUNT],
+    /// Fish seen coming out of the water and not picked up since: catches the inventory never
+    /// hears of. Kept in memory only, like the casts.
+    pub left: [u32; FISH_COUNT],
+    /// The reader's own count of fish out of the water, as last heard.
+    landed: [u32; FISH_COUNT],
     /// The slot of the save being played, or of the last one that was.
     slot: Option<i32>,
     /// Whether the line is out, when the reader can tell.
     pub casting: Option<bool>,
+    /// Whether the game's time is standing still, when the reader can tell.
+    paused: Option<bool>,
     /// Casts seen since the tool started, another save was begun or the count was last reset.
     pub casts: u32,
-    /// How long the line has been out in all, up to when it last went out.
+    /// How long the line has been out with the game's time running, up to when it last was.
     line_time: Duration,
-    /// When the line went out, while it is.
+    /// Since when the line has been out with the game's time running, while it is.
     line_since: Option<Instant>,
     /// The reader is of another build: starting it again would change nothing.
     mismatched: bool,
@@ -80,8 +87,11 @@ impl Tracker {
             lure: None,
             caught: None,
             marks: [0; FISH_COUNT],
+            left: [0; FISH_COUNT],
+            landed: [0; FISH_COUNT],
             slot: None,
             casting: None,
+            paused: None,
             casts: 0,
             line_time: Duration::ZERO,
             line_since: None,
@@ -108,6 +118,7 @@ impl Tracker {
         self.rod = Some(false);
         self.lure = None;
         self.casting = None;
+        self.paused = None;
         self.line(false, Instant::now());
     }
 
@@ -120,10 +131,23 @@ impl Tracker {
         !self.mismatched
     }
 
-    /// The time the line has been out since the cast counter was last at zero. The reader looks
-    /// twenty times a second, so it is good to about a twentieth.
+    /// The time the line has been out since the cast counter was last at zero, less any spent
+    /// with the game paused. The reader looks twenty times a second, so it is good to about a
+    /// twentieth.
     pub fn line_out(&self) -> Duration {
         self.line_time + self.line_since.map_or(Duration::ZERO, |since| since.elapsed())
+    }
+
+    /// Whether that time is running: the line is out and the game is not paused. Not knowing
+    /// whether it is paused counts as not.
+    pub fn line_running(&self) -> bool {
+        self.casting == Some(true) && self.paused != Some(true)
+    }
+
+    /// Times a fish has been caught, the ones left lying included. Those only count for a fish
+    /// the game has as caught: one that was never picked up is not in the journal.
+    pub fn times(&self, fish: usize) -> u32 {
+        times(self.caught.as_ref(), &self.marks, &self.left, fish)
     }
 
     fn line(&mut self, out: bool, at: Instant) {
@@ -186,7 +210,6 @@ impl Tracker {
                 ));
                 self.mismatched = true;
             }
-            KEY_HELLO => {}
             KEY_STATUS => {
                 self.link = match value {
                     STATUS_WAITING => Link::Waiting,
@@ -217,7 +240,25 @@ impl Tracker {
                     self.log(format!("cast {}", self.casts));
                 }
                 self.casting = now;
-                self.line(now == Some(true), Instant::now());
+                self.line(self.line_running(), Instant::now());
+            }
+            KEY_PAUSED => {
+                self.paused = flag(value);
+                self.line(self.line_running(), Instant::now());
+            }
+            // A reader starts its count from nothing.
+            KEY_HELLO => self.landed = [0; FISH_COUNT],
+            KEY_LANDED => {
+                if let Some(now) = decode_caught(value) {
+                    for fish in 0..FISH_COUNT {
+                        let more = now[fish].saturating_sub(self.landed[fish]);
+                        if more > 0 {
+                            self.left[fish] = self.left[fish].saturating_add(more);
+                            self.log(format!("out of the water: {}", FISH[fish].name));
+                        }
+                    }
+                    self.landed = now;
+                }
             }
             KEY_ROD => {
                 self.rod = flag(value);
@@ -234,6 +275,13 @@ impl Tracker {
             KEY_CAUGHT => {
                 let now = decode_caught(value);
                 self.log_catches(now.as_ref());
+                // A fish that has reached the inventory was picked up.
+                if let (Some(before), Some(now)) = (&self.caught, &now) {
+                    for fish in 0..FISH_COUNT {
+                        let picked_up = now[fish].saturating_sub(before[fish]);
+                        self.left[fish] = self.left[fish].saturating_sub(picked_up);
+                    }
+                }
                 self.caught = now;
             }
             _ => return false,
@@ -249,6 +297,7 @@ impl Tracker {
             self.log(format!("save: slot {}, starting over", save.slot));
             self.reset_casts();
             self.marks = [0; FISH_COUNT];
+            self.left = [0; FISH_COUNT];
         } else {
             self.log(format!("save: slot {}", save.slot));
         }
@@ -284,6 +333,20 @@ impl Tracker {
             // Said each time the reader says it: nothing on screen but the dot's colour does.
             (None, None) => self.log("catches: cannot be read"),
         }
+    }
+}
+
+/// [`Tracker::times`], from its parts.
+pub fn times(
+    caught: Option<&[u32; FISH_COUNT]>,
+    marks: &[u32; FISH_COUNT],
+    left: &[u32; FISH_COUNT],
+    fish: usize,
+) -> u32 {
+    match caught {
+        Some(caught) if caught[fish] > 0 => caught[fish].saturating_add(left[fish]),
+        Some(_) => 0,
+        None => marks[fish],
     }
 }
 
@@ -428,6 +491,63 @@ mod tests {
         let stood = t.line_out();
         std::thread::sleep(Duration::from_millis(5));
         assert_eq!(t.line_out(), stood);
+    }
+
+    #[test]
+    fn the_line_is_not_timed_while_the_game_is_paused() {
+        let mut t = Tracker::new();
+        t.set_variable(KEY_CASTING, "1");
+        assert!(t.line_running());
+        t.set_variable(KEY_PAUSED, "1");
+        assert!(!t.line_running());
+        let stood = t.line_out();
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(t.line_out(), stood);
+        // Pausing with the line out and carrying on is still the one cast.
+        t.set_variable(KEY_PAUSED, "0");
+        assert!(t.line_running());
+        assert_eq!(t.casts, 0);
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(t.line_out() > stood);
+        // Not knowing is no reason to stop the clock.
+        t.set_variable(KEY_PAUSED, "");
+        assert!(t.line_running());
+    }
+
+    #[test]
+    fn a_fish_left_lying_is_a_catch_of_a_fish_already_caught() {
+        let landed = |fish: usize, times: u32| {
+            let mut counts = [0; FISH_COUNT];
+            counts[fish] = times;
+            encode_caught(&counts)
+        };
+        let mut t = Tracker::new();
+        t.set_variable(KEY_HELLO, &hello());
+        t.set_variable(KEY_SAVE, "2");
+        t.set_variable(KEY_CAUGHT, &landed(4, 0));
+        t.set_variable(KEY_LANDED, &landed(4, 0));
+        // Out of the water, but not in the journal until it is picked up.
+        t.set_variable(KEY_LANDED, &landed(4, 1));
+        assert_eq!((t.times(4), t.left[4]), (0, 1));
+        t.set_variable(KEY_CAUGHT, &landed(4, 1));
+        assert_eq!((t.times(4), t.left[4]), (1, 0));
+        // Two more, of which one is picked up.
+        t.set_variable(KEY_LANDED, &landed(4, 3));
+        assert_eq!(t.times(4), 3);
+        t.set_variable(KEY_CAUGHT, &landed(4, 2));
+        assert_eq!((t.times(4), t.left[4]), (3, 1));
+        // Handed in at the board: the inventory is emptied, which is no fish picked up.
+        t.set_variable(KEY_CAUGHT, &landed(4, 1));
+        assert_eq!(t.times(4), 2);
+        // A reader started again counts from nothing, which is no fish either.
+        t.set_variable(KEY_HELLO, &hello());
+        t.set_variable(KEY_LANDED, &landed(4, 0));
+        t.set_variable(KEY_LANDED, &landed(4, 1));
+        assert_eq!(t.left[4], 2);
+        // Another save starts over.
+        t.set_variable(KEY_SAVE, "");
+        t.set_variable(KEY_SAVE, "3");
+        assert_eq!(t.left[4], 0);
     }
 
     #[test]

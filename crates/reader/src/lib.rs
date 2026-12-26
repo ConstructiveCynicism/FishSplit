@@ -11,6 +11,7 @@ extern crate alloc;
 
 mod fish;
 mod game;
+mod landed;
 mod report;
 mod rod;
 
@@ -19,7 +20,7 @@ use fish_data::protocol::{
     STATUS_ATTACHED, STATUS_ATTACHING, STATUS_MENU, STATUS_UNMAPPED, STATUS_WAITING, hello,
 };
 
-use crate::{game::Game, report::Report, rod::Rod};
+use crate::{game::Game, landed::Landed, report::Report, rod::Rod};
 
 #[global_allocator]
 static ALLOC: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
@@ -47,6 +48,7 @@ async fn main() {
         report.status(STATUS_WAITING);
         report.save(None);
         report.casting(None);
+        report.paused(None);
 
         let process = game::wait_attach_process().await;
         report.status(STATUS_ATTACHING);
@@ -55,6 +57,7 @@ async fn main() {
                 let game = Game::wait_attach(&process).await;
                 let mut fish = fish::Catches::new();
                 let mut rod = (Rod::new(), 0);
+                let mut landed = Landed::new();
                 let mut playing = false;
                 // After a game update that moved one of these the tracker would sit on
                 // "attaching" for good; the log should at least name which.
@@ -84,16 +87,18 @@ async fn main() {
                             }
                             if playing {
                                 stuck_on(None);
-                                report_play(&mut report, &game, &mut fish, &mut rod);
+                                report_play(&mut report, &game, &mut fish, &mut rod, &mut landed);
                             }
                         }
                         Some(false) => {
                             stuck_on(None);
                             playing = false;
                             fish.forget();
+                            landed.forget();
                             report.save(None);
                             report.status(STATUS_MENU);
                             report.casting(None);
+                            report.paused(None);
                         }
                         // The GameManager is missing for a moment; nothing is known to have changed.
                         None => stuck_on(Some("the game's state or the scene's name")),
@@ -110,11 +115,13 @@ fn report_play(
     game: &Game,
     fish: &mut fish::Catches,
     (rod, rod_failed): &mut (Rod, u32),
+    landed: &mut Landed,
 ) {
     let scene = game.scene_name().unwrap_or_default();
     let caught = fish.read(game, &scene);
     let equipped = rod.equipped(game);
     let lure = game.lure();
+    let landed = landed.read(game);
     // The save was left while it was being read: what came back is not the save's, and would
     // stand for as long as the menu is up.
     if game.in_save() != Some(true) {
@@ -135,5 +142,11 @@ fn report_play(
     // Before the status: "attached" without catches is drawn as a fault.
     report.caught(caught.as_ref());
     report.status(if fish::MAPPED { STATUS_ATTACHED } else { STATUS_UNMAPPED });
+    // Before the line: the app times the line only while the game's own time runs.
+    report.paused(game.paused());
     report.casting(game.casting());
+    // Not being able to read these leaves the count as it stood.
+    if let Some(landed) = landed {
+        report.landed(&landed);
+    }
 }

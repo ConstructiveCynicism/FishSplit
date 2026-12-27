@@ -136,6 +136,7 @@ mod tests {
             gap = -3.0
             total_goal = 0
             transparency = 250
+            caught_transparency = 101
             [view.text]
             outline = 1000000.0
             counter_size = nan
@@ -147,6 +148,7 @@ mod tests {
         let (view, default) = (&config.view, Config::default().view);
         assert_eq!((view.cell_size, view.columns, view.gap), (128.0, 60, 0.0));
         assert_eq!((view.total_goal, view.transparency), (1, 100));
+        assert_eq!(view.caught_transparency, 100);
         assert_eq!(view.text.outline, crate::view::MAX_OUTLINE);
         assert_eq!(view.text.counter_size, default.text.counter_size);
         assert_eq!(view.text.heading_size, default.text.heading_size);

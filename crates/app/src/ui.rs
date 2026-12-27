@@ -566,9 +566,9 @@ impl App {
             let count = self.count(snap, i);
             let view = &self.config.view;
             let (state, fill) = if count > 0 {
-                (colors.caught, colors.caught.color())
+                (colors.caught, view.caught_fill())
             } else if catchable(i, &snap.scene, snap.lure) {
-                (colors.here, colors.here.color())
+                (colors.here, view.here_fill())
             } else {
                 let needed = view.needed_cell(i, groups);
                 (needed, view.needed_fill(needed))
@@ -786,12 +786,14 @@ impl App {
                 .text("Background transparency"),
         );
         ui.checkbox(&mut view.cell_outlines, "Cell colors as outlines");
-        ui.add_enabled(
-            !view.cell_outlines,
-            egui::Slider::new(&mut view.cell_transparency, 0..=100)
-                .suffix("%")
-                .text("Cell transparency"),
-        );
+        for (transparency, label) in [
+            (&mut view.cell_transparency, "Not caught transparency"),
+            (&mut view.caught_transparency, "Caught transparency"),
+            (&mut view.here_transparency, "Can be caught in this room transparency"),
+        ] {
+            let slider = egui::Slider::new(transparency, 0..=100).suffix("%").text(label);
+            ui.add_enabled(!view.cell_outlines, slider);
+        }
         ui.checkbox(&mut view.area_theme, "Area theme")
             .on_hover_text("Fish not caught have the colour of their area");
         ui.checkbox(&mut view.always_on_top, "Always on top");

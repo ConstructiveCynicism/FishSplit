@@ -78,9 +78,9 @@ pub struct ViewConfig {
     pub show_available: bool,
     /// CAUGHT: fish this room can give that are already caught.
     pub show_caught: bool,
-    /// TOTAL: everything caught, out of [`total_goal`](Self::total_goal).
+    /// TOTAL: everything caught of the fish in play, out of [`goal`](Self::goal).
     pub show_total: bool,
-    /// The number TOTAL counts up to.
+    /// The number TOTAL counts up to, as asked for: [`goal`](Self::goal) is what it comes to.
     pub total_goal: usize,
     /// CASTS: how many times the line has been thrown since the count was last reset.
     pub show_casts: bool,
@@ -251,6 +251,18 @@ impl ViewConfig {
         self.cell_transparency = self.cell_transparency.min(100);
         self.caught_transparency = self.caught_transparency.min(100);
         self.here_transparency = self.here_transparency.min(100);
+    }
+
+    /// The fish in play: those of the ticked groups that are not left out for their lure, in
+    /// journal order. Which groups are on screen just now does not come into it.
+    pub fn fish_in_play(&self) -> BTreeSet<usize> {
+        (0..GROUP_COUNT).filter(|&g| self.is_selected(g)).flat_map(|g| self.group_fish(g)).collect()
+    }
+
+    /// What TOTAL counts up to: `total_goal`, but no more than there are fish in play. The
+    /// setting itself is left alone, so it comes back when the groups are ticked again.
+    pub fn goal(&self) -> usize {
+        self.total_goal.min(self.fish_in_play().len()).max(1)
     }
 
     /// Whether a fish is left out for the lure it needs.
@@ -477,6 +489,31 @@ mod tests {
         // A group of nothing but lava fish has none left.
         let lava = GROUPS.iter().position(|g| g.lava).unwrap();
         assert!(view.group_fish(lava).all(|fish| FISH[fish].rod != Rod::Lava));
+    }
+
+    #[test]
+    fn the_goal_is_no_more_than_the_fish_in_play() {
+        let mut view = ViewConfig::default();
+        assert_eq!(view.goal(), FISH_COUNT);
+        view.total_goal = 36;
+        assert_eq!(view.goal(), 36);
+        view.total_goal = 999;
+        assert_eq!(view.goal(), FISH_COUNT);
+        view.exclude_lifeblood = true;
+        let blue = FISH.iter().filter(|f| f.rod == Rod::Lifeblood).count();
+        assert_eq!(view.goal(), FISH_COUNT - blue);
+        // One group, in whichever view.
+        view.select_all(false);
+        view.selected.insert("slab".into());
+        view.mode = Mode::Single;
+        let slab = GROUPS.iter().position(|g| g.id == "slab").unwrap();
+        assert_eq!(view.goal(), view.group_fish(slab).count());
+        // Ticked again, the number asked for is back.
+        view.total_goal = 36;
+        view.select_all(true);
+        assert_eq!(view.goal(), 36);
+        view.select_all(false);
+        assert_eq!(view.goal(), 1);
     }
 
     #[test]

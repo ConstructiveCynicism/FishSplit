@@ -323,14 +323,16 @@ impl App {
         let (view, colors) = (&self.config.view, &self.config.view.colors);
         // AVAILABLE and CAUGHT are about the room Hornet is in: of the fish its pools can give,
         // how many are still needed (and bite on the lure that is on) and how many are already
-        // caught. TOTAL is everything caught. Fish left out for their lure are in none of them.
+        // caught. Fish left out for their lure are in none of them. TOTAL is everything caught
+        // of the fish in play, which are what its goal is counted from.
         let counted = || (0..FISH_COUNT).filter(|i| !view.excluded(*i));
         let here = |i: &usize| FISH[*i].in_scene(&snap.scene);
         let bites = |i: &usize| catchable(*i, &snap.scene, snap.lure);
         let is_caught = |i: &usize| self.count(snap, *i) > 0;
         let available = counted().filter(bites).filter(|i| !is_caught(i)).count();
         let caught = counted().filter(here).filter(is_caught).count();
-        let total = counted().filter(is_caught).count();
+        let total = view.fish_in_play().iter().filter(|i| is_caught(i)).count();
+        let out_of = view.goal();
         let rare = counted().filter(|i| view.is_rare(*i));
         let (rare_caught, rare) = (rare.clone().filter(is_caught).count(), rare.count());
 
@@ -360,12 +362,11 @@ impl App {
                 counts.push(lay_out(label, color));
             }
         }
-        let mut goal = view
-            .show_total
-            .then(|| lay_out(format!("TOTAL: {total}/{}", view.total_goal), colors.total_text));
+        let mut goal =
+            view.show_total.then(|| lay_out(format!("TOTAL: {total}/{out_of}"), colors.total_text));
         // "End of Run": with every fish caught the counts have nothing left to say, and the
         // time takes their place.
-        let ended = view.time_mode == TimeMode::EndOfRun && total >= view.total_goal;
+        let ended = view.time_mode == TimeMode::EndOfRun && total >= out_of;
         if MEMORY && view.show_time && ended {
             counts = vec![lay_out(time, colors.time_text)];
             goal = None;
@@ -648,7 +649,12 @@ impl App {
         ui.horizontal(|ui| {
             ui.checkbox(&mut view.show_total, "TOTAL, out of")
                 .on_hover_text("Everything caught so far");
-            ui.add(egui::DragValue::new(&mut view.total_goal).range(1..=999));
+            // Shown as it counts, which is no more than the fish in play; the number asked for
+            // is only changed by hand.
+            let (mut goal, most) = (view.goal(), view.fish_in_play().len().max(1));
+            if ui.add(egui::DragValue::new(&mut goal).range(1..=most)).changed() {
+                view.total_goal = goal;
+            }
         });
         ui.horizontal(|ui| {
             ui.checkbox(&mut view.show_casts, "CASTS")
@@ -1760,7 +1766,7 @@ mod tests {
         let strip = draw(&ctx, |ui| {
             app.status_bar(ui, &snap);
         });
-        assert!(strip.contains(&format!("TOTAL: {left}/60")), "{strip:?}");
+        assert!(strip.contains(&format!("TOTAL: {left}/{left}")), "{strip:?}");
         // A group of lava fish only has nothing left to show, and so no heading.
         let lava = GROUPS.iter().find(|g| g.fish.iter().all(|&i| FISH[i].rod == Rod::Lava));
         let headings = draw(&ctx, |ui| {

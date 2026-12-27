@@ -101,13 +101,9 @@ pub struct ViewConfig {
     pub transparency: u8,
     /// A cell's state colour is a line around it, in place of a fill.
     pub cell_outlines: bool,
-    /// How much shows through the cells of fish not caught yet, in percent. This was
-    /// `transparency`'s doing too, until it got a setting of its own. Outlines stay solid.
+    /// How much shows through the cells' fills, whatever their state, in percent. Outlines stay
+    /// solid.
     pub cell_transparency: u8,
-    /// The same for the cells of fish caught, and of those catchable in this room. Solid unless
-    /// asked otherwise: their colour is the tally.
-    pub caught_transparency: u8,
-    pub here_transparency: u8,
     /// The cells of fish not caught yet take the colour of the area the fish is in.
     pub area_theme: bool,
     pub text: Text,
@@ -221,8 +217,6 @@ impl Default for ViewConfig {
             transparency: 0,
             cell_outlines: false,
             cell_transparency: 0,
-            caught_transparency: 0,
-            here_transparency: 0,
             area_theme: false,
             text: Text::default(),
             room: None,
@@ -249,8 +243,6 @@ impl ViewConfig {
         self.total_goal = self.total_goal.clamp(1, 999);
         self.transparency = self.transparency.min(100);
         self.cell_transparency = self.cell_transparency.min(100);
-        self.caught_transparency = self.caught_transparency.min(100);
-        self.here_transparency = self.here_transparency.min(100);
     }
 
     /// The fish in play: those of the ticked groups that are not left out for their lure, in
@@ -305,20 +297,9 @@ impl ViewConfig {
         faded(color, self.transparency)
     }
 
-    /// The fill of the cell of a fish not caught yet, let through as far as `cell_transparency`
-    /// says.
-    pub fn needed_fill(&self, color: Rgb) -> Color32 {
+    /// A cell's fill, let through as far as `cell_transparency` says.
+    pub fn cell_fill(&self, color: Rgb) -> Color32 {
         faded(color, self.cell_transparency)
-    }
-
-    /// The fill of the cell of a fish caught.
-    pub fn caught_fill(&self) -> Color32 {
-        faded(self.colors.caught, self.caught_transparency)
-    }
-
-    /// The fill of the cell of a fish not caught that this room can give.
-    pub fn here_fill(&self) -> Color32 {
-        faded(self.colors.here, self.here_transparency)
     }
 
     /// Ticks or unticks every group.
@@ -465,13 +446,8 @@ mod tests {
         let color = Rgb([200, 100, 0]);
         let view = ViewConfig { transparency: 100, cell_transparency: 50, ..Default::default() };
         assert_eq!(view.see_through(color), Color32::TRANSPARENT);
-        assert_eq!(view.needed_fill(color).a(), 128);
-        assert_eq!(ViewConfig::default().needed_fill(color), color.color());
-        // Each kind of cell by itself.
-        assert_eq!((view.caught_fill().a(), view.here_fill().a()), (255, 255));
-        let view = ViewConfig { caught_transparency: 20, here_transparency: 100, ..view };
-        assert_eq!((view.caught_fill().a(), view.here_fill().a()), (204, 0));
-        assert_eq!(view.needed_fill(color).a(), 128);
+        assert_eq!(view.cell_fill(color).a(), 128);
+        assert_eq!(ViewConfig::default().cell_fill(color), color.color());
     }
 
     #[test]

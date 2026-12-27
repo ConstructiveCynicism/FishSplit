@@ -566,13 +566,12 @@ impl App {
             let rect = Rect::from_min_size(area.min + offset, Vec2::splat(cell));
             let count = self.count(snap, i);
             let view = &self.config.view;
-            let (state, fill) = if count > 0 {
-                (colors.caught, view.caught_fill())
+            let state = if count > 0 {
+                colors.caught
             } else if catchable(i, &snap.scene, snap.lure) {
-                (colors.here, view.here_fill())
+                colors.here
             } else {
-                let needed = view.needed_cell(i, groups);
-                (needed, view.needed_fill(needed))
+                view.needed_cell(i, groups)
             };
             if ui.is_rect_visible(rect) {
                 let line = |rect: Rect, color: Rgb| {
@@ -585,7 +584,7 @@ impl App {
                 let (behind, inner) = if outlines {
                     (colors.background, rect.shrink(border.width))
                 } else {
-                    ui.painter().rect_filled(rect, CornerRadius::ZERO, fill);
+                    ui.painter().rect_filled(rect, CornerRadius::ZERO, view.cell_fill(state));
                     self.cell_rects.push(rect);
                     (state, rect)
                 };
@@ -789,17 +788,15 @@ impl App {
         ui.add(
             egui::Slider::new(&mut view.transparency, 0..=100)
                 .suffix("%")
-                .text("Background transparency"),
+                .text("Background Transparency"),
         );
         ui.checkbox(&mut view.cell_outlines, "Cell colors as outlines");
-        for (transparency, label) in [
-            (&mut view.cell_transparency, "Not caught transparency"),
-            (&mut view.caught_transparency, "Caught transparency"),
-            (&mut view.here_transparency, "Can be caught in this room transparency"),
-        ] {
-            let slider = egui::Slider::new(transparency, 0..=100).suffix("%").text(label);
-            ui.add_enabled(!view.cell_outlines, slider);
-        }
+        ui.add_enabled(
+            !view.cell_outlines,
+            egui::Slider::new(&mut view.cell_transparency, 0..=100)
+                .suffix("%")
+                .text("Cell Transparency"),
+        );
         ui.checkbox(&mut view.area_theme, "Area theme")
             .on_hover_text("Fish not caught have the colour of their area");
         ui.checkbox(&mut view.always_on_top, "Always on top");

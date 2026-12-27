@@ -92,8 +92,8 @@ pub fn load() -> (Config, Option<String>) {
 /// The config a file's text holds, with its numbers brought into range.
 fn parse(text: &str) -> Result<Config, toml::de::Error> {
     let mut config: Config = toml::from_str(text)?;
-    // Files from before the cells had a transparency of their own: the background's was theirs
-    // too, and they keep the look they had.
+    // Files from before the cells had a transparency of their own: the background's was that of
+    // the cells of fish not caught too, and those keep the look they had.
     let table: toml::Table = toml::from_str(text)?;
     let view = table.get("view").and_then(|view| view.as_table());
     if view.is_some_and(|view| !view.contains_key("cell_transparency")) {
@@ -136,7 +136,6 @@ mod tests {
             gap = -3.0
             total_goal = 0
             transparency = 250
-            caught_transparency = 101
             [view.text]
             outline = 1000000.0
             counter_size = nan
@@ -148,7 +147,6 @@ mod tests {
         let (view, default) = (&config.view, Config::default().view);
         assert_eq!((view.cell_size, view.columns, view.gap), (128.0, 60, 0.0));
         assert_eq!((view.total_goal, view.transparency), (1, 100));
-        assert_eq!(view.caught_transparency, 100);
         assert_eq!(view.text.outline, crate::view::MAX_OUTLINE);
         assert_eq!(view.text.counter_size, default.text.counter_size);
         assert_eq!(view.text.heading_size, default.text.heading_size);

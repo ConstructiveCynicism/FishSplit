@@ -1772,6 +1772,33 @@ mod tests {
         assert!(!headings.iter().any(|t| t.starts_with(lava.unwrap().name)));
     }
 
+    #[cfg(feature = "memory")]
+    #[test]
+    fn the_total_is_of_the_ticked_groups_whatever_is_on_screen() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let mut snap = app.snapshot();
+        snap.caught = Some([1; FISH_COUNT]);
+        // A room with a few fish, and only its groups on screen.
+        snap.scene = "Greymoor_15".into();
+        app.config.view.only_room = true;
+        let mut total = |app: &mut App| {
+            let shown = draw(&ctx, |ui| {
+                app.status_bar(ui, &snap);
+            });
+            shown.into_iter().find(|t| t.starts_with("TOTAL")).unwrap()
+        };
+        assert_eq!(total(&mut app), "TOTAL: 60/60");
+        app.config.view.mode = Mode::Single;
+        app.config.view.focus = "slab".into();
+        assert_eq!(total(&mut app), "TOTAL: 60/60");
+        // Only unticking a group or leaving out a lure's fish brings it down.
+        app.config.view.selected.retain(|id| !id.starts_with("lava"));
+        let left = app.config.view.fish_in_play().len();
+        assert!(left < FISH_COUNT);
+        assert_eq!(total(&mut app), format!("TOTAL: {left}/{left}"));
+    }
+
     #[test]
     fn as_outlines_the_background_is_behind_the_cells_too() {
         let ctx = egui::Context::default();
